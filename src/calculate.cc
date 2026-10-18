@@ -1853,9 +1853,23 @@ int main (int argc, char* argv[]) {
     //Extract the list of entry dates for the fundamental data
     //std::vector< std::string > datesFundamental;
     //std::vector< std::string > datesOutstandingShares;
-    std::string timePeriodOS(timePeriod);
-    if(timePeriodOS.compare(Y)==0){
-      timePeriodOS = A;
+    std::string timePeriodOS;
+    if(timePeriod.compare(Y)==0){
+      if(fundamentalData[OS][A].size()>0){
+        timePeriodOS=A;
+      }else if(fundamentalData[OS][Q].size()>0){
+        timePeriodOS=Q;
+      }else{
+        validInput=false;
+      }
+    }else{
+      if(fundamentalData[OS][Q].size()>0){
+        timePeriodOS=Q;
+      }else if(fundamentalData[OS][A].size()>0){
+        timePeriodOS=A;
+      }else{
+        validInput=false;
+      }
     }
 
     //Extract the countryName and ISO
@@ -2501,6 +2515,23 @@ int main (int argc, char* argv[]) {
                           financialRatios);
 
       //
+      // Illiquidity calculation
+      //
+      std::abort();
+      //extractTrailingIlliquidityTimeSeries needs to be edited:
+      //  It needs to check backwards in time to see if the number of
+      //  desired days have passed. The historical data record does not
+      //  contain price information every day, and so just computing the
+      //  average for the past 365 entries is not sufficient.
+
+      int numberOfTrailingDaysToAverage=365;
+      DataStructures::IlliquidityInfo illiquidityTimeSeries;
+      NumericalFunctions::extractTrailingIlliquidityTimeSeries(
+        historicalData,
+        numberOfTrailingDaysToAverage,
+        illiquidityTimeSeries);
+
+      //
       // Metrics related to William Priest's 
       //  Free-cash-flow and Shareholder yield screener
       //
@@ -2514,7 +2545,7 @@ int main (int argc, char* argv[]) {
           currencyData,          
           jsonBondYield["US"]["10y_bond_yield"],
           Y,
-          A,
+          timePeriodOS,
           maxDayErrorHistoricalData,
           maxDayErrorOutstandingShareData,
           maxDayErrorBondYieldData,

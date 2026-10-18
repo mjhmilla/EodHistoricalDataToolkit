@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <sstream>
 #include <numeric>
+#include <deque>
 #include <boost/math/statistics/linear_regression.hpp>
 
 #include "DataStructures.h"
@@ -817,7 +818,113 @@ class NumericalFunctions {
         }      
       }
     };
+    //==========================================================================
+    /**
+     * This function calculates the trailing illiquidity index described by 
+     * Amihud
+     * 
+     * y = (1/n) sum_i^n (c-o)/()
+     * 
+     * 
+     * Amihud Y. Illiquidity and stock returns: cross-section and time-series 
+     * effects. Journal of financial markets. 2002 Jan 1;5(1):31-56.
+     */
+    static void extractTrailingIlliquidityTimeSeries(
+                  const nlohmann::ordered_json &historicalData,
+                  int numberOfTrailingDaysToAverage,
+                  DataStructures::IlliquidityInfo &illiquidityInfoUpd,
+                  bool sortByMostRecentFirst=true)
+    {
+      int i=0;
+      std::string date;
+      JsonFunctions::getJsonString(historicalData[i]["date"],date);      
+      double dateStart  = DateFunctions::convertToFractionalYear(
+                            date);
+      i=historicalData.size()-1;
 
+      JsonFunctions::getJsonString(historicalData[i]["date"],date);      
+      double dateEnd    = DateFunctions::convertToFractionalYear(date);
+      int indexStart=0;
+      int indexEnd=0;
+      int indexStep=0;
+
+      if(sortByMostRecentFirst){
+        if(dateEnd > dateStart){
+          indexStart  = historicalData.size()-1;
+          indexEnd    = 0;
+          indexStep   = -1;
+        }else{
+          indexStart  = 0;
+          indexEnd    = historicalData.size()-1;
+          indexStep   = 1;
+        }
+      }else{
+        if(dateEnd > dateStart){
+          indexStart  = 0;
+          indexEnd    = historicalData.size()-1;
+          indexStep   = 1;
+        }else{
+          indexStart  = historicalData.size()-1;
+          indexEnd    = 0;
+          indexStep   = -1;          
+        }
+      }
+
+
+      std::abort();
+      //extractTrailingIlliquidityTimeSeries needs to be edited:
+      //  It needs to check backwards in time to see if the number of
+      //  desired days have passed. The historical data record does not
+      //  contain price information every day, and so just computing the
+      //  average for the past 365 entries is not sufficient.
+      
+      
+      JsonFunctions::getJsonString(historicalData[indexStart]["date"],date);
+
+      std::deque<double> ilqTrailing;
+
+      for(int i=indexStart; i+=indexStep; i<=indexEnd){
+
+        double close      = JsonFunctions::getJsonFloat(
+                              historicalData[i]["close"]);
+        double adjClose   = JsonFunctions::getJsonFloat(
+                              historicalData[i]["adjusted_close"]);
+        double adjFactor  = adjClose/close;
+
+        double open       = JsonFunctions::getJsonFloat(
+                              historicalData[i]["open"]);
+
+        double adjOpen    = open*adjFactor;                              
+
+        double volume     = JsonFunctions::getJsonFloat(
+                              historicalData[i]["volume"]);
+
+        double ilq        =  abs(adjClose-adjOpen)
+                              /(0.5*(adjClose+adjOpen)*volume);
+
+        if(ilqTrailing.size() < numberOfTrailingDaysToAverage){
+          ilqTrailing.push_back(ilq);
+        }else{
+          ilqTrailing.pop_front();
+          ilqTrailing.push_back(ilq);
+
+          double ilqAvg = std::accumulate(ilqTrailing.begin(),ilqTrailing.end(),0);
+          ilqAvg = ilqAvg / static_cast<double>(numberOfTrailingDaysToAverage);
+          illiquidityInfoUpd.illiquidity.push_back(ilqAvg);
+
+          int j = i - indexStep*numberOfTrailingDaysToAverage;
+          JsonFunctions::getJsonString(historicalData[j]["date"],date);
+
+          illiquidityInfoUpd.dates.push_back(date);
+          double dateNum = DateFunctions::convertToFractionalYear(date);
+          illiquidityInfoUpd.datesNumerical.push_back(dateNum);
+        
+        }
+
+      }
+
+
+    };
 
     //==========================================================================
     static void extractDividendInfo(  

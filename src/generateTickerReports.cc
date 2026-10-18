@@ -1085,7 +1085,11 @@ void writeTabularMetrics( std::ofstream &latexReport,
       }
 
       if(!fieldExists){
-        latexReport << lastFieldName << " & "  << "\\\\" << std::endl;
+        if(entryMetric.label.size()>0){
+          latexReport << entryMetric.label << " & missing "  << "\\\\" << std::endl;
+        }else{
+          latexReport  << " & "  << "\\\\" << std::endl;
+        }
       }
 
     }

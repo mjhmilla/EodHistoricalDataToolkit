@@ -558,9 +558,11 @@ class DataStructures {
       
     };
     //==========================================================================
-    //struct RelationshipDataSet{
-
-    //};
+    struct IlliquidityInfo{
+      std::vector< std::string > dates;
+      std::vector< double > datesNumerical;
+      std::vector< double > illiquidity;
+    };
     //==========================================================================
     struct DividendInfo{
       std::vector< std::string > dates;

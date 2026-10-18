@@ -1663,7 +1663,7 @@ static int appendShareholderValueTable(
     latexReport << "\\hline " << std::endl;
     latexReport << "$H_{"<<tableId<<"}$. Change in Debt & "
           << formatJsonEntry(JsonFunctions::getJsonFloat(
-            calculateData[date][jsonTableName+"_changeInOutstandingShares"],true))
+            calculateData[date][jsonTableName+"_changeInDebt"],true))
           << " \\\\" << std::endl;  
     latexReport << "$I_{"<<tableId<<"}$. Debt Payback Yield & "
           << formatJsonEntry(JsonFunctions::getJsonFloat(
