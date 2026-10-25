@@ -3084,11 +3084,8 @@ class FinancialAnalysisFunctions {
          will drop temporarily.
 
       This metric is an effort to identify companies that are illiquid in the
-      event of a passive fund draw down. The metric is straight forward:
+      event of a passive fund draw down. 
 
-      passiveFundLiquidity = averageDailyTradingVolume 
-                           / totalSharesOwnedByPassiveFunds
-      
       To keep this simple, I'm going to focus just on the largest funds. 
       According to etfdb.com (see config/data/etfdb.csv) nearly 30% of all
       ETF funds are in S&P500 indices. Since many other indicies (Vanguards
@@ -3099,18 +3096,17 @@ class FinancialAnalysisFunctions {
       https://etfdb.com/compare/market-cap/
     */
     //calcFundLiquidityIndex
-    static double calcStockLiquidityRelativeToFundHoldings(
+    static double calcRateOfChangeOfStockPriceToFundAssets(
           const std::string &fundKeyWord,
           const nlohmann::ordered_json &fundamentalData, 
           const nlohmann::ordered_json &historicalData,
-          int daysToAverageTradingVolumeOver,
-          const char *timeUnit, 
-          bool setNansToMissingValue,
+          const DataStructures::IlliquidityInfo &illiquidityInfo,
           const std::string &parentName,
+          bool setNansToMissingValue,
           nlohmann::ordered_json &liqudityMetricJson){
 
 
-      double totalFundShares        = std::nan("1");
+      double totalFundShares        = std::nan("1");      
       double avgDailyTradingVolume  = std::nan("1");
       double liqudityIndex          = std::nan("1");
 
@@ -3143,69 +3139,27 @@ class FinancialAnalysisFunctions {
         }
       }
 
-      //
-      // Evaluate the average daily trading volume
-      //
-      if( daysToAverageTradingVolumeOver > 0){
+      //Assuming that 1% of the funds assets must be sold because people
+      //are pulling their money out, how much will this affect the price
+      //of the security?
 
-        int index = static_cast<int>(historicalData.size());
-        index--;
+      double changeInFundAssets=0.01;
+      double changeInShares=totalFundShares*changeInFundAssets;
+      double changeInSharePrice = 
+        illiquidityInfo.recentIlliquidity*changeInShares/1.0e6;
+      double ratioOfChangeInSharePriceToChangeInFundAssets= 
+        changeInSharePrice/changeInFundAssets;
 
-        std::string dateStart,dateEnd;
-        JsonFunctions::getJsonString(historicalData.at(0)["date"],dateStart);
-        JsonFunctions::getJsonString(historicalData.at(index)["date"],dateEnd);
-
-        double dateStartNum = DateFunctions::convertToFractionalYear(dateStart);
-        double dateEndNum = DateFunctions::convertToFractionalYear(dateEnd);
-
-        int indexA = 0;
-        int indexB = 0;
-        if(dateEndNum > dateStartNum){
-          indexB = index;
-          indexA = indexB-daysToAverageTradingVolumeOver;
-          if(indexA < 0){
-            indexA=0;
-          }
-        }else{
-          indexA = 0;
-          indexB = daysToAverageTradingVolumeOver;
-        }
-
-
-        double count = 0.;
-        double volume = 0.;
-        for(int index = indexA; index < indexB; ++index){
-          double dailyVolume = 
-            JsonFunctions::getJsonFloat(historicalData.at(index)["volume"]);
-          if(JsonFunctions::isJsonFloatValid(dailyVolume)){
-            volume+=dailyVolume;
-            count = count+1.0;
-          }
-        }
-        avgDailyTradingVolume = volume/count;
-
-        liqudityIndex = avgDailyTradingVolume / totalFundShares;
-
-      }
-
-      liqudityMetricJson[parentName+"totalFundShares"]
+      liqudityMetricJson[parentName+"totalSharesInFund"]
         =totalFundShares;
-      liqudityMetricJson[parentName+"averageDailyTradingVolumeDays"]
-        =daysToAverageTradingVolumeOver;
-      liqudityMetricJson[parentName+"averageDailyTradingVolume"]
-        =avgDailyTradingVolume;
-      liqudityMetricJson[parentName+"liquidityIndex"]
-        =liqudityIndex;
-
-      //if(appendTermRecord){
-      //  termNames.push_back(parentName+"totalFundShares");
-      //  termNames.push_back(parentName+"averageDailyTradingVolume");
-      //  termNames.push_back(parentName+"liquidityIndex");
-      //  termValues.push_back(totalFundShares);
-      //  termValues.push_back(avgDailyTradingVolume);
-      //  termValues.push_back(liqudityIndex);
-      //}      
-      return liqudityIndex;
+      liqudityMetricJson[parentName+"changeOfSharesInFund"]
+        =changeInFundAssets;
+      liqudityMetricJson[parentName+"changeOfSharePrice"]
+        =changeInSharePrice;
+      liqudityMetricJson[parentName+"rateOfChangeOfSharePriceToFundAssets"]
+        =ratioOfChangeInSharePriceToChangeInFundAssets;
+      
+      return ratioOfChangeInSharePriceToChangeInFundAssets;
 
     };
 

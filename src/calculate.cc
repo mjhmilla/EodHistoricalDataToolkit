@@ -2514,22 +2514,6 @@ int main (int argc, char* argv[]) {
                           quarterlyTTMAnalysis,
                           financialRatios);
 
-      //
-      // Illiquidity calculation
-      //
-      std::abort();
-      //extractTrailingIlliquidityTimeSeries needs to be edited:
-      //  It needs to check backwards in time to see if the number of
-      //  desired days have passed. The historical data record does not
-      //  contain price information every day, and so just computing the
-      //  average for the past 365 entries is not sufficient.
-
-      int numberOfTrailingDaysToAverage=365;
-      DataStructures::IlliquidityInfo illiquidityTimeSeries;
-      NumericalFunctions::extractTrailingIlliquidityTimeSeries(
-        historicalData,
-        numberOfTrailingDaysToAverage,
-        illiquidityTimeSeries);
 
       //
       // Metrics related to William Priest's 
@@ -3983,21 +3967,44 @@ int main (int argc, char* argv[]) {
       }
 
 
-      nlohmann::ordered_json sp500LiqudityMetricJson;
+
+      //
+      // Illiquidity calculation
+      //
+      //extractTrailingIlliquidityTimeSeries needs to be edited:
+      //  It needs to check backwards in time to see if the number of
+      //  desired days have passed. The historical data record does not
+      //  contain price information every day, and so just computing the
+      //  average for the past 365 entries is not sufficient.
+
+      int numberOfTrailingDaysToAverage=365;
+      nlohmann::ordered_json Amihud2002IlliquidityMetricJson;
+      DataStructures::IlliquidityInfo illiquidityTimeSeries;
+      NumericalFunctions::extractTrailingIlliquidityTimeSeries(
+                            historicalData,
+                            numberOfTrailingDaysToAverage,
+                            illiquidityTimeSeries,
+                            Amihud2002IlliquidityMetricJson);
+
+      //
+      //
+      //
+      nlohmann::ordered_json sp500IlliquidityMetricJson;
       std::string fundKeyWord(" 500");
       int daysToAverageTradingVolumeOver=28; //trailing four weeks
       std::string parentNameFund("sp500_");
       double liquidityIndex = 
         FinancialAnalysisFunctions::
-          calcStockLiquidityRelativeToFundHoldings(
+          calcRateOfChangeOfStockPriceToFundAssets(
             fundKeyWord,
             fundamentalData,
             historicalData,
-            daysToAverageTradingVolumeOver,
-            timePeriod.c_str(),
-            setNansToMissingValue,
+            illiquidityTimeSeries,
             parentNameFund,
-            sp500LiqudityMetricJson);
+            setNansToMissingValue,
+            sp500IlliquidityMetricJson);
+
+
 
       nlohmann::ordered_json dataDatesReport;
       dataDatesReport["cash_flow"]         = analysisDates.recentCashFlowDate;
@@ -4391,7 +4398,6 @@ int main (int argc, char* argv[]) {
       analysis["country_data"] = stringDataReport;
       analysis["annual_milestones"] = annualMilestoneReport;
       analysis["price_to_value_current"] = recentPriceToValueJson;
-      analysis["fund_liquidity_index"] = sp500LiqudityMetricJson;
       analysis["metric_data"]                     = metricAnalysisJson;
       analysis["dividend_yield_growth_model"]     = dividendYieldGrowthModelJson;
       analysis["dividend_yield_growth_model_avg"] = dividendYieldGrowthModelAvgJson;
@@ -4415,7 +4421,9 @@ int main (int argc, char* argv[]) {
       analysis["revenue_to_fcf_model_avg"]    = revenueFcfModelAvgJson;
       analysis["revenue_to_fcf_model_recent"] = revenueFcfModelJson;
 
-
+      analysis["Amihud2002_illiquidity_index"]=Amihud2002IlliquidityMetricJson;
+      
+      analysis["sp500_illiquidity_index"]=sp500IlliquidityMetricJson;
 
       std::string outputFilePath(analyseFolder);
       std::string outputFileName(fileName.c_str());    

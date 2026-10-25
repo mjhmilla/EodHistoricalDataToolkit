@@ -37,7 +37,7 @@
             "boxWhiskerColor": "black",
             "boxWhiskerPosition": -0.5
         },        
-        "priceToValueGrowthFactorsA":
+        "returnOnCapitalDeployed":
         {
             "row": 0,
             "column": 1,
@@ -47,21 +47,96 @@
                 "metric_data"
             ],
             "fieldName_x": "date",
-            "fieldName_y": "priceToValue_returnOnCapitalDeployed",
+            "fieldName_y": "returnOnCapitalDeployed",
             "isArray": false,
             "legendEntry": "ROCD",
             "lineColor": "black",
-            "lineWidth": 1,
+            "lineWidth": 1.0,
             "xAxisLabel": "Years",
-            "yAxisLabel": "Growth Factors",
+            "yAxisLabel": "Return",
             "xMin": null,
             "xMax": null,
-            "yMin": 0,
-            "yMax": null,
+            "yMin": -0.10,
+            "yMax": 1.01,
             "useLogScale": false,
             "boxWhiskerColor": "black",
             "boxWhiskerPosition": -0.5
         },
+        "returnOnEquity":
+        {
+            "row": 0,
+            "column": 1,
+            "jsonData_x": "calculateData",
+            "address_x":
+            [
+                "metric_data"
+            ],
+            "fieldName_x": "date",
+            "fieldName_y": "returnOnEquity",
+            "isArray": false,
+            "legendEntry": "ROE",
+            "lineColor": "web-blue",
+            "lineWidth": 1.0,
+            "xAxisLabel": "Years",
+            "yAxisLabel": "Return",
+            "xMin": null,
+            "xMax": null,
+            "yMin": -0.10,
+            "yMax": 1.01,
+            "useLogScale": false,
+            "boxWhiskerColor": "web-blue",
+            "boxWhiskerPosition": -0.5
+        },
+        "returnOnInvestedCaptial":
+        {
+            "row": 0,
+            "column": 1,
+            "jsonData_x": "calculateData",
+            "address_x":
+            [
+                "metric_data"
+            ],
+            "fieldName_x": "date",
+            "fieldName_y": "returnOnInvestedFinancialCapital",
+            "isArray": false,
+            "legendEntry": "ROIC",
+            "lineColor": "red",
+            "lineWidth": 1.0,
+            "xAxisLabel": "Years",
+            "yAxisLabel": "Return",
+            "xMin": null,
+            "xMax": null,
+            "yMin": -0.10,
+            "yMax": 1.01,
+            "useLogScale": false,
+            "boxWhiskerColor": "red",
+            "boxWhiskerPosition": -0.5
+        },
+        "costOfCapital":
+        {
+            "row": 0,
+            "column": 1,
+            "jsonData_x": "calculateData",
+            "address_x":
+            [
+                "metric_data"
+            ],
+            "fieldName_x": "date",
+            "fieldName_y": "priceToValue_costOfCapital",
+            "isArray": false,
+            "legendEntry": "CC",
+            "lineColor": "black",
+            "lineWidth": 0.5,
+            "xAxisLabel": "Years",
+            "yAxisLabel": "Return",
+            "xMin": null,
+            "xMax": null,
+            "yMin": -0.10,
+            "yMax": 1.01,
+            "useLogScale": false,
+            "boxWhiskerColor": "grey70",
+            "boxWhiskerPosition": -0.5
+        },        
         "priceToValueGrowthFactorsB":
         {
             "row": 0,
@@ -75,16 +150,16 @@
             "fieldName_y": "priceToValueEmpirical_organicGrowth",
             "isArray": false,
             "legendEntry": "Organic Growth",
-            "lineColor": "red",
+            "lineColor": "green",
             "lineWidth": 1,
             "xAxisLabel": "Years",
-            "yAxisLabel": "Growth Factors",
+            "yAxisLabel": "Return",
             "xMin": null,
             "xMax": null,
-            "yMin": 0,
-            "yMax": null,
+            "yMin": -0.10,
+            "yMax": 1.01,
             "useLogScale": false,
-            "boxWhiskerColor": "red",
+            "boxWhiskerColor": "green",
             "boxWhiskerPosition": -0.5
         },
         "priceToValueGrowthFactorsC":
@@ -103,11 +178,11 @@
             "lineColor": "orange",
             "lineWidth": 1,
             "xAxisLabel": "Years",
-            "yAxisLabel": "Growth",
+            "yAxisLabel": "Return",
             "xMin": null,
             "xMax": null,
-            "yMin": 0,
-            "yMax": null,
+            "yMin": -0.10,
+            "yMax": 1.01,
             "useLogScale": false,
             "boxWhiskerColor": "orange",
             "boxWhiskerPosition": -0.5

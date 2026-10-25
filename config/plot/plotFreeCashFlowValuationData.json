@@ -159,110 +159,35 @@
             "boxWhiskerColor": "magenta",
             "boxWhiskerPosition": -0.5
         },
-        "returnOnCapitalDeployed":
-        {
-            "row": 1,
-            "column": 0,
-            "jsonData_x": "calculateData",
-            "address_x":
-            [
-                "metric_data"
-            ],
-            "fieldName_x": "date",
-            "fieldName_y": "returnOnCapitalDeployed",
-            "isArray": false,
-            "legendEntry": "ROCD",
-            "lineColor": "black",
-            "lineWidth": 1.0,
-            "xAxisLabel": "Years",
-            "yAxisLabel": "Return",
-            "xMin": null,
-            "xMax": null,
-            "yMin": 0.0,
-            "yMax": 1.01,
-            "useLogScale": false,
-            "boxWhiskerColor": "black",
-            "boxWhiskerPosition": -0.5
-        },
-        "returnOnEquity":
-        {
-            "row": 1,
-            "column": 0,
-            "jsonData_x": "calculateData",
-            "address_x":
-            [
-                "metric_data"
-            ],
-            "fieldName_x": "date",
-            "fieldName_y": "returnOnEquity",
-            "isArray": false,
-            "legendEntry": "ROE",
-            "lineColor": "web-blue",
-            "lineWidth": 1.0,
-            "xAxisLabel": "Years",
-            "yAxisLabel": "Return",
-            "xMin": null,
-            "xMax": null,
-            "yMin": 0.0,
-            "yMax": 1.01,
-            "useLogScale": false,
-            "boxWhiskerColor": "web-blue",
-            "boxWhiskerPosition": -0.5
-        },
-        "returnOnInvestedCaptial":
-        {
-            "row": 1,
-            "column": 0,
-            "jsonData_x": "calculateData",
-            "address_x":
-            [
-                "metric_data"
-            ],
-            "fieldName_x": "date",
-            "fieldName_y": "returnOnInvestedFinancialCapital",
-            "isArray": false,
-            "legendEntry": "ROIC",
-            "lineColor": "red",
-            "lineWidth": 1.0,
-            "xAxisLabel": "Years",
-            "yAxisLabel": "Return",
-            "xMin": null,
-            "xMax": null,
-            "yMin": 0.0,
-            "yMax": 1.01,
-            "useLogScale": false,
-            "boxWhiskerColor": "red",
-            "boxWhiskerPosition": -0.5
-        },
-        "costOfCapital":
-        {
-            "row": 1,
-            "column": 0,
-            "jsonData_x": "calculateData",
-            "address_x":
-            [
-                "metric_data"
-            ],
-            "fieldName_x": "date",
-            "fieldName_y": "priceToValue_costOfCapital",
-            "isArray": false,
-            "legendEntry": "CC",
-            "lineColor": "black",
-            "lineWidth": 0.5,
-            "xAxisLabel": "Years",
-            "yAxisLabel": "Return",
-            "xMin": null,
-            "xMax": null,
-            "yMin": 0,
-            "yMax": 1.01,
-            "useLogScale": false,
-            "boxWhiskerColor": "grey70",
-            "boxWhiskerPosition": -0.5
-        },
-        "revenueVsFcfData":
+        "AmihudIlliquidity":
         {
             "row": 1,
             "column": 1,
+            "jsonData_x": "calculateData",
+            "address_x":
+            [
+                "Amihud2002_illiquidity_index"
+            ],
+            "fieldName_x": "x",
+            "fieldName_y": "y",
+            "isArray": true,
+            "legendEntry": "Illiquidity",
+            "lineColor": "black",
+            "lineWidth": 0.5,
+            "xAxisLabel": "Years",
+            "yAxisLabel": "Illiquidity",
+            "xMin": null,
+            "xMax": null,
+            "yMin": 0.0,
+            "yMax": null,
+            "useLogScale": false,
+            "boxWhiskerColor": "grey40",
+            "boxWhiskerPosition": -0.5
+        },        
+        "revenueVsFcfData":
+        {
+            "row": 1,
+            "column": 0,
             "jsonData_x": "fundamentalData",
             "address_x":
             [
@@ -299,7 +224,7 @@
         "revenueVsFcfModel":
         {
             "row": 1,
-            "column": 1,
+            "column": 0,
             "jsonData_x": "calculateData",
             "address_x":
             [

@@ -49,17 +49,23 @@ do
   fi 
 
   if [ $scriptMode == 3 ] ; then
-    cd ${EOD_TOOLKIT_HOME}/data/"${ex}"/generateTickerReports/"${tkB}_${pex}"
-    pdflatex report_"${tkB}_${pex}".tex
-    pdflatex report_"${tkB}_${pex}".tex
+    if [ -d ${EOD_TOOLKIT_HOME}/data/"${ex}"/generateTickerReports/"${tkB}_${pex}" ]; then
+      
+      if [ -f ${EOD_TOOLKIT_HOME}/data/"${ex}"/generateTickerReports/"${tkB}_${pex}"/report_"${tkB}_${pex}".tex ]; then
+        cd ${EOD_TOOLKIT_HOME}/data/"${ex}"/generateTickerReports/"${tkB}_${pex}"
+        pdflatex report_"${tkB}_${pex}".tex
+        pdflatex report_"${tkB}_${pex}".tex
+      fi
+    fi
   fi
 
   if [ $scriptMode == 4 ] ; then
     if [ ! -d ${EOD_TOOLKIT_HOME}/data/"${folderName}" ]; then 
       mkdir ${EOD_TOOLKIT_HOME}/data/"${folderName}"
     fi
-
-    cp ${EOD_TOOLKIT_HOME}/data/"${ex}"/generateTickerReports/"${tkB}_${pex}"/report_"${tkB}_${pex}".pdf ${EOD_TOOLKIT_HOME}/data/"${folderName}"
+    if [ -f ${EOD_TOOLKIT_HOME}/data/"${ex}"/generateTickerReports/"${tkB}_${pex}"/report_"${tkB}_${pex}".pdf ]; then
+      cp ${EOD_TOOLKIT_HOME}/data/"${ex}"/generateTickerReports/"${tkB}_${pex}"/report_"${tkB}_${pex}".pdf ${EOD_TOOLKIT_HOME}/data/"${folderName}"
+    fi
   fi
   if [ $scriptMode == 5 ] ; then
     ./fetchFundamentalDataOfSingleTickerSaveToFolder.sh  "${ex}"  "${tkA}.${ex}" ${EOD_TOOLKIT_HOME}/data/"${folderName}"/fundamentalData/

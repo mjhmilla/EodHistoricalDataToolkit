@@ -823,7 +823,7 @@ class NumericalFunctions {
      * This function calculates the trailing illiquidity index described by 
      * Amihud
      * 
-     * y = (1/n) sum_i^n (c-o)/()
+     * y = (1/n) sum_i^n ((c-o)/(o) / v) * 10^6
      * 
      * 
      * Amihud Y. Illiquidity and stock returns: cross-section and time-series 
@@ -833,57 +833,13 @@ class NumericalFunctions {
                   const nlohmann::ordered_json &historicalData,
                   int numberOfTrailingDaysToAverage,
                   DataStructures::IlliquidityInfo &illiquidityInfoUpd,
-                  bool sortByMostRecentFirst=true)
+                  nlohmann::ordered_json &illiquidityMetricJson)
     {
-      int i=0;
-      std::string date;
-      JsonFunctions::getJsonString(historicalData[i]["date"],date);      
-      double dateStart  = DateFunctions::convertToFractionalYear(
-                            date);
-      i=historicalData.size()-1;
-
-      JsonFunctions::getJsonString(historicalData[i]["date"],date);      
-      double dateEnd    = DateFunctions::convertToFractionalYear(date);
-      int indexStart=0;
-      int indexEnd=0;
-      int indexStep=0;
-
-      if(sortByMostRecentFirst){
-        if(dateEnd > dateStart){
-          indexStart  = historicalData.size()-1;
-          indexEnd    = 0;
-          indexStep   = -1;
-        }else{
-          indexStart  = 0;
-          indexEnd    = historicalData.size()-1;
-          indexStep   = 1;
-        }
-      }else{
-        if(dateEnd > dateStart){
-          indexStart  = 0;
-          indexEnd    = historicalData.size()-1;
-          indexStep   = 1;
-        }else{
-          indexStart  = historicalData.size()-1;
-          indexEnd    = 0;
-          indexStep   = -1;          
-        }
-      }
-
-
-      std::abort();
-      //extractTrailingIlliquidityTimeSeries needs to be edited:
-      //  It needs to check backwards in time to see if the number of
-      //  desired days have passed. The historical data record does not
-      //  contain price information every day, and so just computing the
-      //  average for the past 365 entries is not sufficient.
-      
-      
-      JsonFunctions::getJsonString(historicalData[indexStart]["date"],date);
 
       std::deque<double> ilqTrailing;
+      std::deque<std::string> datesTrailing;
 
-      for(int i=indexStart; i+=indexStep; i<=indexEnd){
+      for(int i=0; i<historicalData.size();++i){
 
         double close      = JsonFunctions::getJsonFloat(
                               historicalData[i]["close"]);
@@ -896,33 +852,83 @@ class NumericalFunctions {
 
         double adjOpen    = open*adjFactor;                              
 
+        double high       = JsonFunctions::getJsonFloat(
+                              historicalData[i]["high"]);
+
+        double adjHigh    = high*adjFactor;
+
+
+        double low       = JsonFunctions::getJsonFloat(
+                              historicalData[i]["low"]);
+
+        double adjLow    = low*adjFactor;                              
+
         double volume     = JsonFunctions::getJsonFloat(
                               historicalData[i]["volume"]);
 
-        double ilq        =  abs(adjClose-adjOpen)
-                              /(0.5*(adjClose+adjOpen)*volume);
+        double rAbs       = abs(adjClose-adjOpen)/(adjOpen);    
+        double ilq        = rAbs*1.0e6/volume;
 
-        if(ilqTrailing.size() < numberOfTrailingDaysToAverage){
-          ilqTrailing.push_back(ilq);
-        }else{
-          ilqTrailing.pop_front();
-          ilqTrailing.push_back(ilq);
+        std::string date;
+        JsonFunctions::getJsonString(historicalData[i]["date"],date);
 
-          double ilqAvg = std::accumulate(ilqTrailing.begin(),ilqTrailing.end(),0);
-          ilqAvg = ilqAvg / static_cast<double>(numberOfTrailingDaysToAverage);
+        ilqTrailing.push_back(ilq);
+        datesTrailing.push_back(date);
+
+        int accumulatedDays = 0;
+        accumulatedDays = 
+          std::abs( DateFunctions::calcDifferenceInDaysBetweenTwoDates(
+                      datesTrailing.back(),"%Y-%m-%d",
+                      datesTrailing.front(),"%Y-%m-%d"));
+
+        if(accumulatedDays >= numberOfTrailingDaysToAverage){
+
+          double ilqAvg = std::accumulate(ilqTrailing.begin(),ilqTrailing.end(),0.0);
+          ilqAvg = (ilqAvg / static_cast<double>(accumulatedDays));          
           illiquidityInfoUpd.illiquidity.push_back(ilqAvg);
 
-          int j = i - indexStep*numberOfTrailingDaysToAverage;
-          JsonFunctions::getJsonString(historicalData[j]["date"],date);
+          double dateFront,dateBack;
+          
+          dateFront = DateFunctions::convertToFractionalYear(
+                                      datesTrailing.front());
+          dateBack = DateFunctions::convertToFractionalYear(
+                                      datesTrailing.back());
+          double dateRecent=std::max(dateFront,dateBack);
 
-          illiquidityInfoUpd.dates.push_back(date);
-          double dateNum = DateFunctions::convertToFractionalYear(date);
-          illiquidityInfoUpd.datesNumerical.push_back(dateNum);
-        
+          illiquidityInfoUpd.datesNumerical.push_back(dateRecent);
+
+          while (accumulatedDays >= numberOfTrailingDaysToAverage 
+                  && ilqTrailing.size()>0 && datesTrailing.size()>0){
+
+            ilqTrailing.pop_front();
+            datesTrailing.pop_front();        
+            
+            accumulatedDays = 
+              std::abs(DateFunctions::calcDifferenceInDaysBetweenTwoDates(
+                                  datesTrailing.front(),"%Y-%m-%d",
+                                  datesTrailing.back(),"%Y-%m-%d"));
+          }          
         }
-
       }
 
+      int idxRecent=0;
+      if(illiquidityInfoUpd.datesNumerical.front() 
+        < illiquidityInfoUpd.datesNumerical.back()){
+        idxRecent=illiquidityInfoUpd.datesNumerical.size()-1;
+      }
+
+      illiquidityInfoUpd.recentDate=
+        illiquidityInfoUpd.datesNumerical[idxRecent];
+
+      illiquidityInfoUpd.recentIlliquidity=
+        illiquidityInfoUpd.illiquidity[idxRecent];
+
+      illiquidityMetricJson["x"]=illiquidityInfoUpd.datesNumerical;
+      illiquidityMetricJson["y"]=illiquidityInfoUpd.illiquidity;
+      illiquidityMetricJson["recentDate"]
+        =illiquidityInfoUpd.datesNumerical[idxRecent];
+      illiquidityMetricJson["recentIlliquidity"]
+        =illiquidityInfoUpd.illiquidity[idxRecent];
 
     };
 

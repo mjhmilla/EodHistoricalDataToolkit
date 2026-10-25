@@ -559,9 +559,11 @@ class DataStructures {
     };
     //==========================================================================
     struct IlliquidityInfo{
-      std::vector< std::string > dates;
+      //std::vector< std::string > dates;
       std::vector< double > datesNumerical;
       std::vector< double > illiquidity;
+      double recentDate;
+      double recentIlliquidity;
     };
     //==========================================================================
     struct DividendInfo{

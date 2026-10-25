@@ -1264,11 +1264,28 @@ bool generateLaTeXReport(
 
   metric.fieldNames.clear();
   metric.fileName = "calculateData";
-  metric.label="(Avg. daily vol) / (S\\&P500 Holdings) ";
-  metric.fieldNames.push_back("fund_liquidity_index");
-  metric.fieldNames.push_back("sp500_liquidityIndex");
+  metric.label="Amihud Illiquidity";
+  metric.fieldNames.push_back("Amihud2002_illiquidity_index");
+  metric.fieldNames.push_back("recentIlliquidity");
   metric.type = JSON_FIELD_TYPE::FLOAT;
   tabularMetrics.push_back(metric);
+
+  metric.fieldNames.clear();
+  metric.fileName = "calculateData";
+  metric.label="SP500 Beta";
+  metric.fieldNames.push_back("sp500_illiquidity_index");
+  metric.fieldNames.push_back("sp500_rateOfChangeOfSharePriceToFundAssets");
+  metric.type = JSON_FIELD_TYPE::FLOAT;
+  tabularMetrics.push_back(metric);
+
+
+  //metric.fieldNames.clear();
+  //metric.fileName = "calculateData";
+  //metric.label="(Avg. daily vol) / (S\\&P500 Holdings) ";
+  //metric.fieldNames.push_back("fund_liquidity_index");
+  //metric.fieldNames.push_back("sp500_liquidityIndex");
+  //metric.type = JSON_FIELD_TYPE::FLOAT;
+  //tabularMetrics.push_back(metric);
 
 
   metric.fieldNames.clear();
