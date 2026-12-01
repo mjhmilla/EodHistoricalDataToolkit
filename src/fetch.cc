@@ -14,16 +14,239 @@
 #include "JsonFunctions.h"
 #include "CurlToolkit.h"
 
-unsigned int MODE_INVALID                     = 0;
+const unsigned int MODE_INVALID                     = 0;
 
-unsigned int MODE_FETCH_SINGLE_TICKER         = 10;
-unsigned int MODE_FETCH_SINGLE_EXCHANGE       = 20;
-unsigned int MODE_FETCH_EXCHANGE_LIST         = 30;
+const unsigned int MODE_FETCH_SINGLE_TICKER         = 10;
+const unsigned int MODE_FETCH_SINGLE_EXCHANGE       = 20;
+const unsigned int MODE_FETCH_EXCHANGE_LIST         = 30;
 
-unsigned int MODE_FETCH_MULTIPLE_TICKER_FILES     = 100;
-unsigned int MODE_FETCH_MULTIPLE_EXCHANGE_FILES   = 110;
-unsigned int MODE_FETCH_FOREX_FILES_FROM_LIST     = 120;
+const unsigned int MODE_FETCH_MULTIPLE_TICKER_FILES     = 100;
+const unsigned int MODE_FETCH_MULTIPLE_EXCHANGE_FILES   = 110;
+const unsigned int MODE_FETCH_FOREX_FILES_FROM_LIST     = 120;
 
+const unsigned int EOD_HISTORICAL_DATA  = 1000;
+const unsigned int EOD_FUNDAMENTAL_DATA = 1001;
+const unsigned int EOD_FOREX_DATA       = 1002;
+const unsigned int EOD_INVALID_DATA     = 1999;
+
+//==============================================================================
+unsigned int getEODFileType(const std::string &fileName,
+                            const nlohmann::ordered_json &jsonData){
+
+  std::string forexEnding("FOREX.json");
+  size_t l1 = fileName.length();
+  size_t l0 = l1-forexEnding.length();
+  std::string fileNameEnding = fileName.substr(l0,forexEnding.size());
+  if(std::strcmp(fileNameEnding.c_str(),forexEnding.c_str()) == 0){
+    return EOD_FOREX_DATA;
+  }
+
+  std::vector< std::string > fundamentalFileField;
+  fundamentalFileField.push_back("General");
+  if(JsonFunctions::doesFieldExist(jsonData,fundamentalFileField)){
+    return EOD_FUNDAMENTAL_DATA;
+  }
+
+  std::vector< std::string > historicalFileField;
+  historicalFileField.push_back("adjusted_close");
+  if(jsonData.size() > 0){
+    if(JsonFunctions::doesFieldExist(jsonData[0],historicalFileField)){
+      return EOD_HISTORICAL_DATA;
+    }
+  }
+
+  return EOD_INVALID_DATA;
+
+};
+
+//==============================================================================
+void getDateOfMostRecentDataItem( const std::string &fullFilePath,
+                            std::string &dateOfLastDownloadUpd ){
+
+  dateOfLastDownloadUpd.clear();
+
+  std::filesystem::directory_entry entry{fullFilePath};
+  if(entry.exists()){
+    nlohmann::ordered_json jsonData;
+    bool jsonFileLoaded=
+      JsonFunctions::loadJsonFile(fullFilePath,jsonData,false);
+    if(jsonFileLoaded){
+      unsigned int EOD_DATA_TYPE = getEODFileType(fullFilePath,jsonData);
+      std::string dateA;
+      std::string dateB;
+
+      switch(EOD_DATA_TYPE) {
+        case EOD_FUNDAMENTAL_DATA:
+        {          
+          size_t idxEnd = jsonData["Financials"]["Balance_Sheet"]["quarterly"].size();
+          if(idxEnd > 1){
+            idxEnd = idxEnd-1;
+
+            JsonFunctions::getJsonString(
+              jsonData["Financials"]["Balance_Sheet"]["quarterly"][0]["date"],
+              dateA);
+            JsonFunctions::getJsonString(
+              jsonData["Financials"]["Balance_Sheet"]["quarterly"][idxEnd]["date"],
+              dateB);          
+          }
+        }break;
+        case EOD_HISTORICAL_DATA:
+        {
+          if(jsonData.size()>1){
+            size_t idxEnd = jsonData.size();
+            idxEnd = idxEnd-1;
+
+            JsonFunctions::getJsonString(
+              jsonData[0]["date"],
+              dateA);
+            JsonFunctions::getJsonString(
+              jsonData[idxEnd]["date"],
+              dateB);           
+          }          
+        }break;
+        case EOD_FOREX_DATA:
+        {
+          if(jsonData.size()>1){
+            size_t idxEnd = jsonData.size();
+            idxEnd = idxEnd-1;
+
+            JsonFunctions::getJsonString(
+              jsonData[0]["date"],
+              dateA);
+            JsonFunctions::getJsonString(
+              jsonData[idxEnd]["date"],
+              dateB);           
+          }
+        }
+      };
+      if(dateA.size() > 0 && dateB.size() > 0){
+        double dateANum = DateFunctions::convertToFractionalYear(dateA);
+        double dateBNum = DateFunctions::convertToFractionalYear(dateB);
+        if(!std::isnan(dateANum) && !std::isnan(dateBNum)){
+          if(dateBNum > dateANum){
+            dateOfLastDownloadUpd=dateB;
+          }else{
+            dateOfLastDownloadUpd=dateA;
+          }
+        }
+      }
+    }
+  }
+
+};
+//==============================================================================
+void mergeJsonFiles(
+    const std::string &filePathOriginal,
+    const std::string &filePathUpd,
+    const std::string &filePathMerged){
+    
+  nlohmann::ordered_json jsonMerged; 
+  bool loadedOrig=JsonFunctions::loadJsonFile(filePathOriginal,jsonMerged,false);
+
+  nlohmann::ordered_json jsonUpd;   
+  bool loadedUpd =JsonFunctions::loadJsonFile(filePathUpd,jsonUpd,false);
+
+
+  unsigned int EOD_DATA_TYPE = getEODFileType(filePathOriginal,jsonMerged);  
+  
+  bool mergeSuccessful=false;
+
+  if(EOD_DATA_TYPE == EOD_FUNDAMENTAL_DATA){
+    std::vector<std::string> copyKeys;
+    copyKeys.push_back("General");
+    copyKeys.push_back("Highlights");
+    copyKeys.push_back("Valuation");
+    copyKeys.push_back("SharesStats");
+    copyKeys.push_back("Technicals");
+    copyKeys.push_back("SplitsDividends");
+    copyKeys.push_back("Holders");
+    copyKeys.push_back("InsiderTransactions");
+
+    for(size_t i = 0; i<copyKeys.size(); ++i){
+      jsonMerged[copyKeys[i]] = jsonUpd[copyKeys[i]];
+    }
+
+
+    mergeSuccessful=true;
+  }
+  if(  EOD_DATA_TYPE == EOD_HISTORICAL_DATA 
+    || EOD_DATA_TYPE == EOD_FOREX_DATA){
+
+    if(jsonMerged.size()>1){
+      std::string dateA0("");
+      std::string dateB0("");
+      std::string dateA1("");
+      std::string dateB1("");
+
+      size_t idxMerged=jsonMerged.size()-1;
+      JsonFunctions::getJsonString(jsonMerged[0]["date"],dateA0);
+      JsonFunctions::getJsonString(jsonMerged[idxMerged]["date"],dateB0);
+
+      size_t idxUpd=jsonUpd.size();
+      if(idxUpd > 1){
+        idxUpd=idxUpd-1;
+        JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
+        JsonFunctions::getJsonString(jsonUpd[idxUpd]["date"],dateB1);
+      }else if(idxUpd==1){
+        JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
+        dateB1=dateA1;
+      }
+
+      if(     dateA0.size()>0 && dateB0.size()>0 
+          &&  dateA1.size()>0 && dateB1.size()>0){
+
+        double dateA0Num= DateFunctions::convertToFractionalYear(dateA0);
+        double dateB0Num= DateFunctions::convertToFractionalYear(dateB0);
+        double dateA1Num= DateFunctions::convertToFractionalYear(dateA1);
+        double dateB1Num= DateFunctions::convertToFractionalYear(dateB1);
+
+        double dateMergedStart=dateB0Num;
+        double dateUpdStart   =dateA1Num;
+
+        bool append=true;
+
+        if(dateA0Num > dateB0Num){
+          append=false;
+        }
+
+
+        double numericTolerance=std::numeric_limits<double>::epsilon()*10;
+        if(std::abs(dateMergedStart-dateUpdStart) > numericTolerance){
+          std::cerr << "mergeJsonFiles: there is no overlapping"
+                    << " date between these files"
+                    << std::endl;
+          std::cerr << filePathOriginal << std::endl;
+          std::cerr << filePathUpd << std::endl;
+          std::abort();
+        }
+
+        if(append){
+          jsonMerged.push_back(jsonUpd);
+        }else{
+          jsonMerged.insert(jsonMerged.begin(),jsonUpd.begin(),jsonUpd.end());
+        }
+
+
+        mergeSuccessful=true;
+      }else{
+        mergeSuccessful=false;
+      }
+
+
+    }
+
+  }
+
+  if(mergeSuccessful){
+    std::ofstream outputFileStream(filePathMerged, 
+        std::ios_base::trunc | std::ios_base::out);
+    outputFileStream << jsonMerged;
+    outputFileStream.close();
+  }
+
+};
+
+//==============================================================================
 int main (int argc, char* argv[]) {
 
   std::string apiKey;
@@ -339,17 +562,18 @@ int main (int argc, char* argv[]) {
   if(   mode == MODE_FETCH_SINGLE_TICKER){
 
     std::vector< std::string > tickerNames;
-    tickerNames.push_back(singleTickerNameToFetch);
+    tickerNames.push_back(singleTickerNameToFetch);    
 
     //Get the primary ticker    
     if(fundamentalDataFolder.size()>0){
 
-      std::string primaryTickerName("");
       std::string fileName = singleTickerNameToFetch;
       fileName.append(".json");
+      std::string primaryTickerName("");
       FinancialAnalysisFunctions::getPrimaryTickerName(fundamentalDataFolder, 
                                           fileName,
                                           primaryTickerName);
+
       if(primaryTickerName.compare(singleTickerNameToFetch) != 0 
          && primaryTickerName.length() > 0){
         tickerNames.push_back(primaryTickerName);
@@ -369,18 +593,40 @@ int main (int argc, char* argv[]) {
       StringFunctions::findAndReplaceString(eodUrl,"{EXCHANGE_CODE}",tickerExchange);
       fileName=ticker;
 
-      fileName.append(fileType);
-
-
 
       std::stringstream ss;
       ss << outputFolder << fileName;
-      std::string outputFilePath = ss.str();
+      std::string outputFilePathNoExt = ss.str();
+      std::string outputFilePath = outputFilePathNoExt + fileType;
       std::string removeStr("\"");
       StringFunctions::removeFromString(outputFilePath,removeStr); 
 
+      std::string fromDate("");
+      getDateOfMostRecentDataItem(outputFilePath,fromDate);
+
+      std::string toDate("");
+      DateFunctions::getTodaysDate(toDate);
+
+      std::string origFilePath("");
+      bool mergeFiles=false;
+      if(fromDate.size()>0 && toDate.size()>0){
+        eodUrl.append("&from=");
+        eodUrl.append(fromDate);
+        eodUrl.append("&to=");
+        eodUrl.append(toDate);
+        eodUrl.append("&period=d");
+        origFilePath   = outputFilePathNoExt+fileType;
+        outputFilePath = outputFilePathNoExt+".part"+fileType;
+        mergeFiles=true;
+      }
+
       bool success = 
         CurlToolkit::downloadFile(eodUrl,outputFilePath,fileType,verbose);
+      
+      if(mergeFiles && success){
+        std::string mergedFilePath = outputFilePathNoExt+".merged"+fileType;
+        mergeJsonFiles(origFilePath,outputFilePath,mergedFilePath);      
+      }
 
       if(verbose && success == true){
         std::cout << '\t' << fileName << std::endl;
