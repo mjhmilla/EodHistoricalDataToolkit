@@ -135,7 +135,7 @@ void getDateOfMostRecentDataItem( const std::string &fullFilePath,
 
 };
 //==============================================================================
-void mergeJsonFiles(
+bool mergeJsonFiles(
     const std::string &filePathOriginal,
     const std::string &filePathUpd,
     const std::string &filePathMerged){
@@ -162,13 +162,77 @@ void mergeJsonFiles(
     copyKeys.push_back("Holders");
     copyKeys.push_back("InsiderTransactions");
 
+    //Copy over the fields for which the update contains all
+    //of the necessary information
     for(size_t i = 0; i<copyKeys.size(); ++i){
       jsonMerged[copyKeys[i]] = jsonUpd[copyKeys[i]];
     }
 
+    std::vector< std::vector< std::string > > mergeKeys;
+    std::vector< std::string > fieldToMerge;
+
+    //All of these have a date field
+    fieldToMerge.push_back("outstandingShares");
+      fieldToMerge.push_back("annual");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.pop_back();
+
+      fieldToMerge.push_back("quarterly");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.clear();
+    
+    fieldToMerge.push_back("Earnings");
+      fieldToMerge.push_back("History");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.pop_back();
+
+      fieldToMerge.push_back("Trend");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.pop_back();
+
+      fieldToMerge.push_back("Annual");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.clear();
+
+    fieldToMerge.push_back("Financials");
+      fieldToMerge.push_back("Balance_Sheet");
+      fieldToMerge.push_back("quarterly");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.pop_back();
+      fieldToMerge.push_back("yearly");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.clear();
+
+    fieldToMerge.push_back("Financials");
+      fieldToMerge.push_back("Cash_Flow");
+      fieldToMerge.push_back("quarterly");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.pop_back();
+      fieldToMerge.push_back("yearly");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.clear();
+
+    fieldToMerge.push_back("Income_Statement");
+      fieldToMerge.push_back("Cash_Flow");
+      fieldToMerge.push_back("quarterly");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.pop_back();
+      fieldToMerge.push_back("yearly");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.clear();
+
+    for(size_t i=0; i<mergeKeys.size();++i){
+      std::string dateA0("");
+      std::string dateB0("");
+      std::string dateA1("");
+      std::string dateB1("");
+      
+    }
 
     mergeSuccessful=true;
   }
+
+  //----------------------------------------
   if(  EOD_DATA_TYPE == EOD_HISTORICAL_DATA 
     || EOD_DATA_TYPE == EOD_FOREX_DATA){
 
@@ -221,8 +285,10 @@ void mergeJsonFiles(
         }
 
         if(append){
-          jsonMerged.push_back(jsonUpd);
+          jsonMerged.erase(jsonMerged.size()-1);
+          jsonMerged.insert(jsonMerged.end(),jsonUpd.begin(),jsonUpd.end());
         }else{
+          jsonMerged.erase(0);
           jsonMerged.insert(jsonMerged.begin(),jsonUpd.begin(),jsonUpd.end());
         }
 
@@ -244,6 +310,8 @@ void mergeJsonFiles(
     outputFileStream.close();
   }
 
+  return mergeSuccessful;
+
 };
 
 //==============================================================================
@@ -261,6 +329,7 @@ int main (int argc, char* argv[]) {
   std::string outputFolder;
   std::string singleTickerNameToFetch;
   bool gapFillPartialDownload;
+  bool forceCompleteDownload;
   bool verbose;
 
   unsigned int mode;
@@ -352,6 +421,11 @@ int main (int argc, char* argv[]) {
        false);
     cmd.add(gapFillPartialDownloadInput); 
 
+
+    TCLAP::SwitchArg forceCompleteDownloadInput("c","complete_download",
+      "Complete download of every file, otherwise files are only updated", false);
+    cmd.add(forceCompleteDownloadInput);   
+
     TCLAP::SwitchArg verboseInput("v","verbose",
       "Verbose output printed to screen", false);
     cmd.add(verboseInput);    
@@ -370,6 +444,7 @@ int main (int argc, char* argv[]) {
     outputFolder              = outputFolderInput.getValue();
     singleTickerNameToFetch   = singleTickerNameToFetchInput.getValue();
     gapFillPartialDownload    = gapFillPartialDownloadInput.getValue();
+    forceCompleteDownload     = forceCompleteDownloadInput.getValue();
     verbose                   = verboseInput.getValue();
 
     //if(tickerFileListPath.length()==0 
@@ -601,35 +676,50 @@ int main (int argc, char* argv[]) {
       std::string removeStr("\"");
       StringFunctions::removeFromString(outputFilePath,removeStr); 
 
-      std::string fromDate("");
-      getDateOfMostRecentDataItem(outputFilePath,fromDate);
-
-      std::string toDate("");
-      DateFunctions::getTodaysDate(toDate);
-
-      std::string origFilePath("");
+      
       bool mergeFiles=false;
-      if(fromDate.size()>0 && toDate.size()>0){
-        eodUrl.append("&from=");
-        eodUrl.append(fromDate);
-        eodUrl.append("&to=");
-        eodUrl.append(toDate);
-        eodUrl.append("&period=d");
-        origFilePath   = outputFilePathNoExt+fileType;
-        outputFilePath = outputFilePathNoExt+".part"+fileType;
-        mergeFiles=true;
+      std::string origFilePath("");
+      
+      if(!forceCompleteDownload){
+
+        std::string fromDate("");
+        std::string toDate("");
+
+        getDateOfMostRecentDataItem(outputFilePath,fromDate);
+        DateFunctions::getTodaysDate(toDate);
+
+        if(fromDate.size()>0 && toDate.size()>0){
+          eodUrl.append("&from=");
+          eodUrl.append(fromDate);
+          eodUrl.append("&to=");
+          eodUrl.append(toDate);
+          eodUrl.append("&period=d");
+          origFilePath   = outputFilePathNoExt+fileType;
+          outputFilePath = outputFilePathNoExt+".part"+fileType;
+          mergeFiles=true;
+        }
       }
 
       bool success = 
         CurlToolkit::downloadFile(eodUrl,outputFilePath,fileType,verbose);
       
+      bool mergeSuccess=false;
       if(mergeFiles && success){
         std::string mergedFilePath = outputFilePathNoExt+".merged"+fileType;
-        mergeJsonFiles(origFilePath,outputFilePath,mergedFilePath);      
+        mergeSuccess = 
+          mergeJsonFiles(origFilePath,outputFilePath,mergedFilePath);      
       }
 
       if(verbose && success == true){
-        std::cout << '\t' << fileName << std::endl;
+        if(mergeFiles){
+          if(mergeSuccess){
+            std::cout << '\t' << fileName << '\t' << "updated-existing-file" << std::endl;
+          }else{
+            std::cout << '\t' << fileName << '\t' << "failed-to-update" << std::endl;
+          }
+        }else{
+            std::cout << '\t' << fileName << std::endl;
+        }
       }    
       if( success == false){
         std::cerr << "Error: CurlToolkit::downloadFile failed to get" 
