@@ -136,7 +136,7 @@ class JsonFunctions {
           }
           break;
         default: {
-          return NULL;  
+          return nullptr;  
         }
       };         
 

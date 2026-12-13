@@ -80,13 +80,11 @@ void getDateOfMostRecentDataItem( const std::string &fullFilePath,
         {          
           size_t idxEnd = jsonData["Financials"]["Balance_Sheet"]["quarterly"].size();
           if(idxEnd > 1){
-            idxEnd = idxEnd-1;
-
             JsonFunctions::getJsonString(
-              jsonData["Financials"]["Balance_Sheet"]["quarterly"][0]["date"],
+              jsonData["Financials"]["Balance_Sheet"]["quarterly"].front()["date"],
               dateA);
             JsonFunctions::getJsonString(
-              jsonData["Financials"]["Balance_Sheet"]["quarterly"][idxEnd]["date"],
+              jsonData["Financials"]["Balance_Sheet"]["quarterly"].back()["date"],
               dateB);          
           }
         }break;
@@ -139,9 +137,13 @@ bool mergeJsonFiles(
     const std::string &filePathOriginal,
     const std::string &filePathUpd,
     const std::string &filePathMerged){
-    
+
+      
   nlohmann::ordered_json jsonMerged; 
-  bool loadedOrig=JsonFunctions::loadJsonFile(filePathOriginal,jsonMerged,false);
+  bool loadedMerge=JsonFunctions::loadJsonFile(filePathOriginal,jsonMerged,false);
+
+  nlohmann::ordered_json jsonOrig;
+  bool loadedOrig=JsonFunctions::loadJsonFile(filePathOriginal,jsonOrig,false);
 
   nlohmann::ordered_json jsonUpd;   
   bool loadedUpd =JsonFunctions::loadJsonFile(filePathUpd,jsonUpd,false);
@@ -152,6 +154,252 @@ bool mergeJsonFiles(
   bool mergeSuccessful=false;
 
   if(EOD_DATA_TYPE == EOD_FUNDAMENTAL_DATA){
+
+    //https://stackoverflow.com/questions/77218083/sort-json-object-by-2nd-level-field-value
+    //
+    //update works but it always appends jsonUpd to jsonMerged, which
+    //can break the ordering convention of jsonMerged
+    //
+    //And so, as suggested in the stackoverflow article, I'm going to go
+    //through each field with a date, extract the data out, find the 
+    //correct ordering, and then copy it into the merged field. 
+    //
+    //What a pain in the ass.
+    jsonMerged.update(jsonUpd,true);
+
+    std::vector< std::vector< std::string > > mergeKeys;
+    std::vector< std::string > dateFieldName;
+    
+    std::vector< std::string > fieldToMerge;
+
+    //All of these have a date field
+    fieldToMerge.push_back("outstandingShares");
+      fieldToMerge.push_back("annual");
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("dateFormatted");
+
+      fieldToMerge.pop_back();
+      fieldToMerge.push_back("quarterly");
+      mergeKeys.push_back(fieldToMerge);
+      fieldToMerge.clear();
+      dateFieldName.push_back("dateFormatted");
+    
+    fieldToMerge.push_back("Earnings");
+      fieldToMerge.push_back("History");
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
+
+      fieldToMerge.pop_back();
+      fieldToMerge.push_back("Trend");
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
+      fieldToMerge.pop_back();
+      fieldToMerge.push_back("Annual");
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
+      fieldToMerge.clear();
+
+    fieldToMerge.push_back("Financials");
+      fieldToMerge.push_back("Balance_Sheet");
+      fieldToMerge.push_back("quarterly");
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
+      fieldToMerge.pop_back();
+      fieldToMerge.push_back("yearly");
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");      
+      fieldToMerge.clear();
+
+    fieldToMerge.push_back("Financials");
+      fieldToMerge.push_back("Cash_Flow");
+      fieldToMerge.push_back("quarterly");      
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
+      fieldToMerge.pop_back();
+      fieldToMerge.push_back("yearly");
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+      fieldToMerge.clear();
+
+    fieldToMerge.push_back("Financials");
+      fieldToMerge.push_back("Income_Statement");
+      fieldToMerge.push_back("Cash_Flow");
+      fieldToMerge.push_back("quarterly");
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
+      fieldToMerge.pop_back();
+      fieldToMerge.push_back("yearly");
+      mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");      
+      fieldToMerge.clear();
+
+    if(mergeKeys.size() != dateFieldName.size()){
+      std::cerr << "mergeJsonFiles: mismatch between fundamental fields to "
+                << " merge and the size of the date-field-name vector"
+                << std::endl;
+      std::abort();  
+    }
+
+    nlohmann::ordered_json *jsonMergedRef;
+    nlohmann::ordered_json *jsonOrigRef;
+    nlohmann::ordered_json *jsonUpdRef;
+
+    for(size_t i=0; i<mergeKeys.size();++i){
+
+      std::string dateA0("");
+      std::string dateB0("");
+      std::string dateA1("");
+      std::string dateB1("");
+      double dateA0Num=std::numeric_limits<double>::signaling_NaN();
+      double dateB0Num=std::numeric_limits<double>::signaling_NaN();
+      double dateA1Num=std::numeric_limits<double>::signaling_NaN();
+      double dateB1Num=std::numeric_limits<double>::signaling_NaN();
+     
+      jsonMergedRef = 
+        JsonFunctions::getTableReference(jsonMerged,mergeKeys[i]);
+      jsonOrigRef = 
+        JsonFunctions::getTableReference(jsonOrig,mergeKeys[i]);  
+      jsonUpdRef = 
+        JsonFunctions::getTableReference(jsonUpd,mergeKeys[i]);      
+
+      if( (jsonOrigRef == nullptr) ){
+        std::cerr << "mergeJsonFiles: original fundamental file lacks the fields: "
+                  << std::endl;
+        for(size_t j=0; j<mergeKeys.size();++j){
+          std::cerr << mergeKeys[i][j] << std::endl;
+        }
+        std::abort();
+      }
+      //Get the sort order of this block of dates from the orginal file:
+      //  ascending or descending
+
+      //Pull out a copy all of the data in this block of dates 
+
+      //Extract the current vectory of dates
+
+      //Sort according to the convention in the original data
+
+      //Copy this corrected order back into the merged block of data
+    }
+
+    mergeSuccessful=true;
+  }
+
+  //----------------------------------------
+  if(  EOD_DATA_TYPE == EOD_HISTORICAL_DATA 
+    || EOD_DATA_TYPE == EOD_FOREX_DATA){
+
+    //Detect the date ordering and insert the new block
+    //of data
+    if(jsonMerged.size()>1){
+      std::string dateA0("");
+      std::string dateB0("");
+      std::string dateA1("");
+      std::string dateB1("");
+
+      size_t idxMerged=jsonMerged.size()-1;
+      JsonFunctions::getJsonString(jsonMerged[0]["date"],dateA0);
+      JsonFunctions::getJsonString(jsonMerged[idxMerged]["date"],dateB0);
+
+      size_t idxUpd=jsonUpd.size();
+      if(idxUpd > 1){
+        idxUpd=idxUpd-1;
+        JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
+        JsonFunctions::getJsonString(jsonUpd[idxUpd]["date"],dateB1);
+      }else if(idxUpd==1){
+        JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
+        dateB1=dateA1;
+      }
+
+      if(     dateA0.size()>0 && dateB0.size()>0 
+          &&  dateA1.size()>0 && dateB1.size()>0){
+
+        double dateA0Num= DateFunctions::convertToFractionalYear(dateA0);
+        double dateB0Num= DateFunctions::convertToFractionalYear(dateB0);
+        double dateA1Num= DateFunctions::convertToFractionalYear(dateA1);
+        double dateB1Num= DateFunctions::convertToFractionalYear(dateB1);
+
+        double dateMergedStart=dateB0Num;
+        double dateUpdStart   =dateA1Num;
+
+        bool append=true;
+
+        if(dateA0Num > dateB0Num){
+          append=false;
+        }
+
+
+        double numericTolerance=std::numeric_limits<double>::epsilon()*10;
+        if(std::abs(dateMergedStart-dateUpdStart) > numericTolerance){
+          std::cerr << "mergeJsonFiles: there is no overlapping"
+                    << " date between these files"
+                    << std::endl;
+          std::cerr << filePathOriginal << std::endl;
+          std::cerr << filePathUpd << std::endl;
+          std::abort();
+        }
+
+        if(append){
+          jsonMerged.erase(jsonMerged.size()-1);
+          jsonMerged.insert(jsonMerged.end(),jsonUpd.begin(),jsonUpd.end());
+        }else{
+          jsonMerged.erase(0);
+          jsonMerged.insert(jsonMerged.begin(),jsonUpd.begin(),jsonUpd.end());
+        }
+
+
+        mergeSuccessful=true;
+      }else{
+        mergeSuccessful=false;
+      }
+
+  }
+
+  if(mergeSuccessful){
+    std::ofstream outputFileStream(filePathMerged, 
+        std::ios_base::trunc | std::ios_base::out);
+    outputFileStream << jsonMerged;
+    outputFileStream.close();
+  }
+
+  return mergeSuccessful;
+
+};
+//==============================================================================
+bool mergeJsonFiles_deprecated(
+    const std::string &filePathOriginal,
+    const std::string &filePathUpd,
+    const std::string &filePathMerged){
+    
+  nlohmann::ordered_json jsonMerged; 
+  bool loaddeOrig=JsonFunctions::loadJsonFile(filePathOriginal,jsonMerged,false);
+
+  nlohmann::ordered_json jsonUpd;   
+  bool loadedUpd =JsonFunctions::loadJsonFile(filePathUpd,jsonUpd,false);
+
+
+  unsigned int EOD_DATA_TYPE = getEODFileType(filePathOriginal,jsonMerged);  
+  
+  bool mergeSuccessful=false;
+
+  if(EOD_DATA_TYPE == EOD_FUNDAMENTAL_DATA){
+
+    //https://stackoverflow.com/questions/77218083/sort-json-object-by-2nd-level-field-value
+    //
+    //update works but it always appends jsonUpd to jsonMerged, which
+    //can break the ordering convention of jsonMerged
+    //
+    //And so, as suggested in the stackoverflow article, I'm going to use 
+    //update and then re-order all of the lists with a date field after the fact.
+    //jsonMerged.update(jsonUpd,true);
+
+    
     std::vector<std::string> copyKeys;
     copyKeys.push_back("General");
     copyKeys.push_back("Highlights");
@@ -165,68 +413,208 @@ bool mergeJsonFiles(
     //Copy over the fields for which the update contains all
     //of the necessary information
     for(size_t i = 0; i<copyKeys.size(); ++i){
-      jsonMerged[copyKeys[i]] = jsonUpd[copyKeys[i]];
+      std::vector< std::string > fieldArray;
+      fieldArray.push_back(copyKeys[i]);
+
+      bool isMergedField = JsonFunctions::doesFieldExist(jsonMerged,fieldArray);
+      bool isUpdField = JsonFunctions::doesFieldExist(jsonUpd,fieldArray);
+
+      if(isMergedField && isUpdField){
+        jsonMerged[copyKeys[i].c_str()] = jsonUpd[copyKeys[i].c_str()];
+      }else{
+        if(!isMergedField){
+          std::cerr << "mergeJsonFiles: the starting fundamental"
+                    << " file lacks the field "
+                    << copyKeys[i] << std::endl;
+        }else{
+          std::cerr << "mergeJsonFiles: the updated fundamental"
+                    << " file lacks the field "
+                    << copyKeys[i] << std::endl;
+        }
+        std::abort();
+      }
     }
 
     std::vector< std::vector< std::string > > mergeKeys;
+    std::vector< std::string > dateFieldName;
+    
+
     std::vector< std::string > fieldToMerge;
 
     //All of these have a date field
     fieldToMerge.push_back("outstandingShares");
       fieldToMerge.push_back("annual");
       mergeKeys.push_back(fieldToMerge);
-      fieldToMerge.pop_back();
+      dateFieldName.push_back("dateFormatted");
 
+      fieldToMerge.pop_back();
       fieldToMerge.push_back("quarterly");
       mergeKeys.push_back(fieldToMerge);
       fieldToMerge.clear();
+      dateFieldName.push_back("dateFormatted");
     
     fieldToMerge.push_back("Earnings");
       fieldToMerge.push_back("History");
       mergeKeys.push_back(fieldToMerge);
-      fieldToMerge.pop_back();
+      dateFieldName.push_back("date");
 
+
+      fieldToMerge.pop_back();
       fieldToMerge.push_back("Trend");
       mergeKeys.push_back(fieldToMerge);
-      fieldToMerge.pop_back();
+      dateFieldName.push_back("date");
 
+      fieldToMerge.pop_back();
       fieldToMerge.push_back("Annual");
       mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
       fieldToMerge.clear();
 
     fieldToMerge.push_back("Financials");
       fieldToMerge.push_back("Balance_Sheet");
       fieldToMerge.push_back("quarterly");
       mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
       fieldToMerge.pop_back();
       fieldToMerge.push_back("yearly");
       mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");      
       fieldToMerge.clear();
 
     fieldToMerge.push_back("Financials");
       fieldToMerge.push_back("Cash_Flow");
-      fieldToMerge.push_back("quarterly");
+      fieldToMerge.push_back("quarterly");      
       mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
       fieldToMerge.pop_back();
       fieldToMerge.push_back("yearly");
       mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
       fieldToMerge.clear();
 
-    fieldToMerge.push_back("Income_Statement");
+    fieldToMerge.push_back("Financials");
+      fieldToMerge.push_back("Income_Statement");
       fieldToMerge.push_back("Cash_Flow");
       fieldToMerge.push_back("quarterly");
       mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");
+
       fieldToMerge.pop_back();
       fieldToMerge.push_back("yearly");
       mergeKeys.push_back(fieldToMerge);
+      dateFieldName.push_back("date");      
       fieldToMerge.clear();
 
+    if(mergeKeys.size() != dateFieldName.size()){
+      std::cerr << "mergeJsonFiles: mismatch between fundamental fields to "
+                << " merge and the size of the date-field-name vector"
+                << std::endl;
+      std::abort();  
+    }
+
+    nlohmann::ordered_json *jsonMergedRef;
+    nlohmann::ordered_json *jsonUpdRef;
+
     for(size_t i=0; i<mergeKeys.size();++i){
+
       std::string dateA0("");
       std::string dateB0("");
       std::string dateA1("");
       std::string dateB1("");
+      double dateA0Num=std::numeric_limits<double>::signaling_NaN();
+      double dateB0Num=std::numeric_limits<double>::signaling_NaN();
+      double dateA1Num=std::numeric_limits<double>::signaling_NaN();
+      double dateB1Num=std::numeric_limits<double>::signaling_NaN();
+     
+      jsonMergedRef = 
+        JsonFunctions::getTableReference(jsonMerged,mergeKeys[i]);
+      jsonUpdRef = 
+        JsonFunctions::getTableReference(jsonUpd,mergeKeys[i]);      
+
+      if( !(jsonMergedRef != nullptr) ){
+        std::cerr << "mergeJsonFiles: main fundamental file lacks the fields: "
+                  << std::endl;
+        for(size_t j=0; j<mergeKeys.size();++j){
+          std::cerr << mergeKeys[i][j] << std::endl;
+        }
+        std::abort();
+      }
       
+      if( jsonMergedRef != nullptr && jsonUpdRef != nullptr){
+        size_t idxMerged = jsonMergedRef->size();
+        if(idxMerged>0){      
+          JsonFunctions::getJsonString(jsonMergedRef->front()[dateFieldName[i]],dateA0);
+          JsonFunctions::getJsonString(jsonMergedRef->back()[dateFieldName[i]],dateB0);
+          dateA0Num = DateFunctions::convertToFractionalYear(dateA0);
+          dateB0Num = DateFunctions::convertToFractionalYear(dateB0);
+        }
+
+
+        size_t idxUpd = jsonUpdRef->size();
+        if(idxUpd>0){
+          JsonFunctions::getJsonString(jsonUpdRef->front()[dateFieldName[i]],dateA1);
+          JsonFunctions::getJsonString(jsonUpdRef->back()[dateFieldName[i]],dateB1);
+          dateA1Num = DateFunctions::convertToFractionalYear(dateA1);
+          dateB1Num = DateFunctions::convertToFractionalYear(dateB1);
+        }
+
+        if(    !std::isnan(dateA0Num) && !std::isnan(dateB0Num) 
+            && !std::isnan(dateA1Num) && !std::isnan(dateB1Num)){
+
+          double dateMergedStart=dateB0Num;
+          double dateUpdStart   =dateA1Num;
+
+          bool append=true;
+
+          if(dateA0Num > dateB0Num){
+            append=false;
+          }
+
+
+          double numericTolerance=std::numeric_limits<double>::epsilon()*10;
+          if(std::abs(dateMergedStart-dateUpdStart) <= numericTolerance){
+            std::cerr << "mergeJsonFiles: there is no overlapping"
+                      << " date between these files"
+                      << std::endl;
+            std::cerr << filePathOriginal << std::endl;
+            std::cerr << filePathUpd << std::endl;
+            std::abort();
+          }
+
+          //Delete all of the common dates: it seems that when a date range
+          //is requested from EOD, that earlier dates outside of the range
+          //might also be included.
+          for (size_t j =0; j<jsonUpdRef->size();++j){
+            std::string dateJ("");
+            JsonFunctions::getJsonString(
+              jsonUpdRef[j][dateFieldName[i].c_str()],dateJ);
+            
+            for(size_t k=0; k<jsonMergedRef->size(); ++k){
+              std::string dateK("");
+              JsonFunctions::getJsonString(
+                jsonMergedRef[k][dateFieldName[i].c_str()],dateK);
+              if(std::strcmp(dateJ.c_str(),dateK.c_str())==0){
+                jsonMergedRef->erase(k);
+                break;
+              }              
+            }
+          }
+
+          if(append){
+            //jsonMergedRef->erase(jsonMergedRef->size()-1);
+            jsonMergedRef->insert(jsonMergedRef->end(),jsonUpdRef->begin(),jsonUpdRef->end());
+          }else{
+            //jsonMergedRef->erase(0);
+            jsonMergedRef->insert(jsonMergedRef->begin(),jsonUpdRef->begin(),jsonUpdRef->end());
+          }
+
+
+          bool here=true;
+        }
+      }
     }
 
     mergeSuccessful=true;
@@ -235,6 +623,7 @@ bool mergeJsonFiles(
   //----------------------------------------
   if(  EOD_DATA_TYPE == EOD_HISTORICAL_DATA 
     || EOD_DATA_TYPE == EOD_FOREX_DATA){
+
 
     if(jsonMerged.size()>1){
       std::string dateA0("");
@@ -298,8 +687,11 @@ bool mergeJsonFiles(
         mergeSuccessful=false;
       }
 
-
+      
+      
     }
+    
+    //mergeSuccessful=true;
 
   }
 
