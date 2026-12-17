@@ -5,6 +5,9 @@
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include <vector>
+#include <numeric>
+#include <algorithm>
 
 #include <nlohmann/json.hpp>
 #include <tclap/CmdLine.h>
@@ -27,7 +30,39 @@ const unsigned int MODE_FETCH_FOREX_FILES_FROM_LIST     = 120;
 const unsigned int EOD_HISTORICAL_DATA  = 1000;
 const unsigned int EOD_FUNDAMENTAL_DATA = 1001;
 const unsigned int EOD_FOREX_DATA       = 1002;
+const unsigned int EOD_EXCHANGE_DATA    = 1003;
 const unsigned int EOD_INVALID_DATA     = 1999;
+//==============================================================================
+template <typename T>
+std::vector<size_t> sort_indices(const std::vector<T> &v, bool sortAscending){
+  std::vector<size_t> idx(v.size());
+  std::iota(idx.begin(),idx.end(),0);
+  if(sortAscending){
+    std::stable_sort(idx.begin(),idx.end(),
+            [&v](size_t i1, size_t i2){return v[i1] < v[i2];});
+  }else{
+    std::stable_sort(idx.begin(),idx.end(),
+            [&v](size_t i1, size_t i2){return v[i1] > v[i2];});
+  }
+  return idx;
+};
+//==============================================================================
+unsigned int getEODFileType(const std::string &url){
+
+  if(url.find(std::string("/fundamentals/")) != std::string::npos){
+    return EOD_FUNDAMENTAL_DATA;
+  }else if(url.find(std::string(".FOREX?")) != std::string::npos){
+    return EOD_FOREX_DATA;
+  }else if(url.find(std::string("/exchanges-list/")) != std::string::npos 
+        || url.find(std::string("/exchange-symbol-list/"))!= std::string::npos){
+    return EOD_EXCHANGE_DATA;
+  }else if( url.find(std::string("/eod/")) != std::string::npos){
+    return EOD_HISTORICAL_DATA;
+  }
+
+  return EOD_INVALID_DATA;
+
+};
 
 //==============================================================================
 unsigned int getEODFileType(const std::string &fileName,
@@ -133,577 +168,200 @@ void getDateOfMostRecentDataItem( const std::string &fullFilePath,
 
 };
 //==============================================================================
-bool mergeJsonFiles(
+bool mergeHistoricalDataJsonFiles(
     const std::string &filePathOriginal,
     const std::string &filePathUpd,
     const std::string &filePathMerged){
 
       
   nlohmann::ordered_json jsonMerged; 
-  bool loadedMerge=JsonFunctions::loadJsonFile(filePathOriginal,jsonMerged,false);
-
-  nlohmann::ordered_json jsonOrig;
-  bool loadedOrig=JsonFunctions::loadJsonFile(filePathOriginal,jsonOrig,false);
+  bool loadedMerge=
+    JsonFunctions::loadJsonFile(filePathOriginal,jsonMerged,false);
 
   nlohmann::ordered_json jsonUpd;   
-  bool loadedUpd =JsonFunctions::loadJsonFile(filePathUpd,jsonUpd,false);
+  
+  bool loadedUpd =
+    JsonFunctions::loadJsonFile(filePathUpd,jsonUpd,false);
 
+  unsigned int EOD_DATA_TYPE = getEODFileType(filePathOriginal,jsonMerged); 
 
-  unsigned int EOD_DATA_TYPE = getEODFileType(filePathOriginal,jsonMerged);  
+  if(EOD_DATA_TYPE != EOD_HISTORICAL_DATA){
+    std::cerr << "mergeHistoricalDataJsonFiles::can only be applied"
+                 " to historical data files"
+              <<  std::endl;
+    std::abort();
+  } 
   
   bool mergeSuccessful=false;
 
-  if(EOD_DATA_TYPE == EOD_FUNDAMENTAL_DATA){
 
-    //https://stackoverflow.com/questions/77218083/sort-json-object-by-2nd-level-field-value
-    //
-    //update works but it always appends jsonUpd to jsonMerged, which
-    //can break the ordering convention of jsonMerged
-    //
-    //And so, as suggested in the stackoverflow article, I'm going to go
-    //through each field with a date, extract the data out, find the 
-    //correct ordering, and then copy it into the merged field. 
-    //
-    //What a pain in the ass.
-    jsonMerged.update(jsonUpd,true);
+  //Detect the date ordering and insert the new block
+  //of data
+  if(jsonMerged.size()>1){
+    std::string dateA0("");
+    std::string dateB0("");
+    std::string dateA1("");
+    std::string dateB1("");
 
-    std::vector< std::vector< std::string > > mergeKeys;
-    std::vector< std::string > dateFieldName;
-    
-    std::vector< std::string > fieldToMerge;
+    size_t idxMerged=jsonMerged.size()-1;
+    JsonFunctions::getJsonString(jsonMerged[0]["date"],dateA0);
+    JsonFunctions::getJsonString(jsonMerged[idxMerged]["date"],dateB0);
 
-    //All of these have a date field
-    fieldToMerge.push_back("outstandingShares");
-      fieldToMerge.push_back("annual");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("dateFormatted");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("quarterly");
-      mergeKeys.push_back(fieldToMerge);
-      fieldToMerge.clear();
-      dateFieldName.push_back("dateFormatted");
-    
-    fieldToMerge.push_back("Earnings");
-      fieldToMerge.push_back("History");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("Trend");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("Annual");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.clear();
-
-    fieldToMerge.push_back("Financials");
-      fieldToMerge.push_back("Balance_Sheet");
-      fieldToMerge.push_back("quarterly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("yearly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");      
-      fieldToMerge.clear();
-
-    fieldToMerge.push_back("Financials");
-      fieldToMerge.push_back("Cash_Flow");
-      fieldToMerge.push_back("quarterly");      
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("yearly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-      fieldToMerge.clear();
-
-    fieldToMerge.push_back("Financials");
-      fieldToMerge.push_back("Income_Statement");
-      fieldToMerge.push_back("Cash_Flow");
-      fieldToMerge.push_back("quarterly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("yearly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");      
-      fieldToMerge.clear();
-
-    if(mergeKeys.size() != dateFieldName.size()){
-      std::cerr << "mergeJsonFiles: mismatch between fundamental fields to "
-                << " merge and the size of the date-field-name vector"
-                << std::endl;
-      std::abort();  
+    size_t idxUpd=jsonUpd.size();
+    if(idxUpd > 1){
+      idxUpd=idxUpd-1;
+      JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
+      JsonFunctions::getJsonString(jsonUpd[idxUpd]["date"],dateB1);
+    }else if(idxUpd==1){
+      JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
+      dateB1=dateA1;
     }
 
-    nlohmann::ordered_json *jsonMergedRef;
-    nlohmann::ordered_json *jsonOrigRef;
-    nlohmann::ordered_json *jsonUpdRef;
+    if(     dateA0.size()>0 && dateB0.size()>0 
+        &&  dateA1.size()>0 && dateB1.size()>0){
 
-    for(size_t i=0; i<mergeKeys.size();++i){
+      double dateA0Num= DateFunctions::convertToFractionalYear(dateA0);
+      double dateB0Num= DateFunctions::convertToFractionalYear(dateB0);
+      double dateA1Num= DateFunctions::convertToFractionalYear(dateA1);
+      double dateB1Num= DateFunctions::convertToFractionalYear(dateB1);
 
-      std::string dateA0("");
-      std::string dateB0("");
-      std::string dateA1("");
-      std::string dateB1("");
-      double dateA0Num=std::numeric_limits<double>::signaling_NaN();
-      double dateB0Num=std::numeric_limits<double>::signaling_NaN();
-      double dateA1Num=std::numeric_limits<double>::signaling_NaN();
-      double dateB1Num=std::numeric_limits<double>::signaling_NaN();
-     
-      jsonMergedRef = 
-        JsonFunctions::getTableReference(jsonMerged,mergeKeys[i]);
-      jsonOrigRef = 
-        JsonFunctions::getTableReference(jsonOrig,mergeKeys[i]);  
-      jsonUpdRef = 
-        JsonFunctions::getTableReference(jsonUpd,mergeKeys[i]);      
+      double dateOrigCommon=dateB0Num;
+      double dateUpdCommon   =dateA1Num;
 
-      if( (jsonOrigRef == nullptr) ){
-        std::cerr << "mergeJsonFiles: original fundamental file lacks the fields: "
+      bool append=true;
+
+      if(dateA0Num > dateB0Num){
+        append=false;
+        dateOrigCommon = dateA0Num;
+        dateUpdCommon    = dateB1Num;
+      }
+
+
+      double numericTolerance=std::numeric_limits<double>::epsilon()*10;
+      if(std::abs(dateOrigCommon-dateUpdCommon) > numericTolerance){
+        std::cerr << "mergeJsonFiles: there is no overlapping"
+                  << " date between these files"
                   << std::endl;
-        for(size_t j=0; j<mergeKeys.size();++j){
-          std::cerr << mergeKeys[i][j] << std::endl;
-        }
+        std::cerr << filePathOriginal << std::endl;
+        std::cerr << filePathUpd << std::endl;
         std::abort();
       }
-      //Get the sort order of this block of dates from the orginal file:
-      //  ascending or descending
 
-      //Pull out a copy all of the data in this block of dates 
-
-      //Extract the current vectory of dates
-
-      //Sort according to the convention in the original data
-
-      //Copy this corrected order back into the merged block of data
-    }
-
-    mergeSuccessful=true;
-  }
-
-  //----------------------------------------
-  if(  EOD_DATA_TYPE == EOD_HISTORICAL_DATA 
-    || EOD_DATA_TYPE == EOD_FOREX_DATA){
-
-    //Detect the date ordering and insert the new block
-    //of data
-    if(jsonMerged.size()>1){
-      std::string dateA0("");
-      std::string dateB0("");
-      std::string dateA1("");
-      std::string dateB1("");
-
-      size_t idxMerged=jsonMerged.size()-1;
-      JsonFunctions::getJsonString(jsonMerged[0]["date"],dateA0);
-      JsonFunctions::getJsonString(jsonMerged[idxMerged]["date"],dateB0);
-
-      size_t idxUpd=jsonUpd.size();
-      if(idxUpd > 1){
-        idxUpd=idxUpd-1;
-        JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
-        JsonFunctions::getJsonString(jsonUpd[idxUpd]["date"],dateB1);
-      }else if(idxUpd==1){
-        JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
-        dateB1=dateA1;
-      }
-
-      if(     dateA0.size()>0 && dateB0.size()>0 
-          &&  dateA1.size()>0 && dateB1.size()>0){
-
-        double dateA0Num= DateFunctions::convertToFractionalYear(dateA0);
-        double dateB0Num= DateFunctions::convertToFractionalYear(dateB0);
-        double dateA1Num= DateFunctions::convertToFractionalYear(dateA1);
-        double dateB1Num= DateFunctions::convertToFractionalYear(dateB1);
-
-        double dateMergedStart=dateB0Num;
-        double dateUpdStart   =dateA1Num;
-
-        bool append=true;
-
-        if(dateA0Num > dateB0Num){
-          append=false;
-        }
-
-
-        double numericTolerance=std::numeric_limits<double>::epsilon()*10;
-        if(std::abs(dateMergedStart-dateUpdStart) > numericTolerance){
-          std::cerr << "mergeJsonFiles: there is no overlapping"
-                    << " date between these files"
-                    << std::endl;
-          std::cerr << filePathOriginal << std::endl;
-          std::cerr << filePathUpd << std::endl;
-          std::abort();
-        }
-
-        if(append){
-          jsonMerged.erase(jsonMerged.size()-1);
-          jsonMerged.insert(jsonMerged.end(),jsonUpd.begin(),jsonUpd.end());
-        }else{
-          jsonMerged.erase(0);
-          jsonMerged.insert(jsonMerged.begin(),jsonUpd.begin(),jsonUpd.end());
-        }
-
-
-        mergeSuccessful=true;
+      if(append){
+        jsonMerged.erase(jsonMerged.size()-1);
+        jsonMerged.insert(jsonMerged.end(),jsonUpd.begin(),jsonUpd.end());
       }else{
-        mergeSuccessful=false;
+        jsonMerged.erase(0);
+        jsonMerged.insert(jsonMerged.begin(),jsonUpd.begin(),jsonUpd.end());
       }
 
+
+      mergeSuccessful=true;
+    }else{
+      mergeSuccessful=false;
+    }
   }
+  
 
   if(mergeSuccessful){
     std::ofstream outputFileStream(filePathMerged, 
         std::ios_base::trunc | std::ios_base::out);
     outputFileStream << jsonMerged;
-    outputFileStream.close();
+    outputFileStream.close();    
   }
 
   return mergeSuccessful;
 
 };
 //==============================================================================
-bool mergeJsonFiles_deprecated(
-    const std::string &filePathOriginal,
-    const std::string &filePathUpd,
-    const std::string &filePathMerged){
-    
-  nlohmann::ordered_json jsonMerged; 
-  bool loaddeOrig=JsonFunctions::loadJsonFile(filePathOriginal,jsonMerged,false);
-
-  nlohmann::ordered_json jsonUpd;   
-  bool loadedUpd =JsonFunctions::loadJsonFile(filePathUpd,jsonUpd,false);
-
-
-  unsigned int EOD_DATA_TYPE = getEODFileType(filePathOriginal,jsonMerged);  
+bool updateAndMergeHistoricalData(
+        const std::string& eodUrlIn, 
+        const std::string &outputFilePathIn,
+        bool verbose){
   
-  bool mergeSuccessful=false;
 
-  if(EOD_DATA_TYPE == EOD_FUNDAMENTAL_DATA){
+  
+  std::string eodUrl(eodUrlIn);
+  std::string outputFilePath(outputFilePathIn);
 
-    //https://stackoverflow.com/questions/77218083/sort-json-object-by-2nd-level-field-value
-    //
-    //update works but it always appends jsonUpd to jsonMerged, which
-    //can break the ordering convention of jsonMerged
-    //
-    //And so, as suggested in the stackoverflow article, I'm going to use 
-    //update and then re-order all of the lists with a date field after the fact.
-    //jsonMerged.update(jsonUpd,true);
+  std::filesystem::path filePath(outputFilePath);
 
-    
-    std::vector<std::string> copyKeys;
-    copyKeys.push_back("General");
-    copyKeys.push_back("Highlights");
-    copyKeys.push_back("Valuation");
-    copyKeys.push_back("SharesStats");
-    copyKeys.push_back("Technicals");
-    copyKeys.push_back("SplitsDividends");
-    copyKeys.push_back("Holders");
-    copyKeys.push_back("InsiderTransactions");
+  std::string fileType(filePath.extension().c_str());
+  std::string fileName(filePath.filename().c_str());
 
-    //Copy over the fields for which the update contains all
-    //of the necessary information
-    for(size_t i = 0; i<copyKeys.size(); ++i){
-      std::vector< std::string > fieldArray;
-      fieldArray.push_back(copyKeys[i]);
+  std::string outputFilePathNoExt = outputFilePath.substr(0,
+                                     outputFilePath.size()-fileType.size());
 
-      bool isMergedField = JsonFunctions::doesFieldExist(jsonMerged,fieldArray);
-      bool isUpdField = JsonFunctions::doesFieldExist(jsonUpd,fieldArray);
 
-      if(isMergedField && isUpdField){
-        jsonMerged[copyKeys[i].c_str()] = jsonUpd[copyKeys[i].c_str()];
-      }else{
-        if(!isMergedField){
-          std::cerr << "mergeJsonFiles: the starting fundamental"
-                    << " file lacks the field "
-                    << copyKeys[i] << std::endl;
-        }else{
-          std::cerr << "mergeJsonFiles: the updated fundamental"
-                    << " file lacks the field "
-                    << copyKeys[i] << std::endl;
-        }
+  std::string origFilePath("");
+  std::string fromDate("");
+  std::string toDate("");
+
+  getDateOfMostRecentDataItem(outputFilePath,fromDate);
+  DateFunctions::getTodaysDate(toDate);
+
+
+  bool mergeFiles=false;
+
+  if(    fromDate.size()>0 
+      && toDate.size()>0 
+      && fromDate.compare(toDate.c_str())!=0 ){
+
+    eodUrl.append("&from=");
+    eodUrl.append(fromDate);
+    eodUrl.append("&to=");
+    eodUrl.append(toDate);
+    eodUrl.append("&period=d");
+    origFilePath   = outputFilePath;
+    outputFilePath = outputFilePathNoExt+".part"+fileType;
+    mergeFiles=true;
+
+  }
+  
+  bool success = 
+    CurlToolkit::downloadFile(eodUrl,outputFilePath,fileType,verbose);
+  
+
+  bool mergeSuccess=false;
+  if(success && mergeFiles){
+    std::string mergedFilePath = outputFilePathNoExt+".merged"+fileType;
+    mergeSuccess = 
+      mergeHistoricalDataJsonFiles(origFilePath,outputFilePath,mergedFilePath);  
+    if(mergeSuccess){
+      bool removedOriginal = std::filesystem::remove(origFilePath.c_str());      
+      if(!removedOriginal){
+        std::cerr << "updateAndMergeHistoricalData: failed to remove original file "
+                  << origFilePath << std::endl;
         std::abort();
       }
-    }
-
-    std::vector< std::vector< std::string > > mergeKeys;
-    std::vector< std::string > dateFieldName;
-    
-
-    std::vector< std::string > fieldToMerge;
-
-    //All of these have a date field
-    fieldToMerge.push_back("outstandingShares");
-      fieldToMerge.push_back("annual");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("dateFormatted");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("quarterly");
-      mergeKeys.push_back(fieldToMerge);
-      fieldToMerge.clear();
-      dateFieldName.push_back("dateFormatted");
-    
-    fieldToMerge.push_back("Earnings");
-      fieldToMerge.push_back("History");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("Trend");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("Annual");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.clear();
-
-    fieldToMerge.push_back("Financials");
-      fieldToMerge.push_back("Balance_Sheet");
-      fieldToMerge.push_back("quarterly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("yearly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");      
-      fieldToMerge.clear();
-
-    fieldToMerge.push_back("Financials");
-      fieldToMerge.push_back("Cash_Flow");
-      fieldToMerge.push_back("quarterly");      
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("yearly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-      fieldToMerge.clear();
-
-    fieldToMerge.push_back("Financials");
-      fieldToMerge.push_back("Income_Statement");
-      fieldToMerge.push_back("Cash_Flow");
-      fieldToMerge.push_back("quarterly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");
-
-      fieldToMerge.pop_back();
-      fieldToMerge.push_back("yearly");
-      mergeKeys.push_back(fieldToMerge);
-      dateFieldName.push_back("date");      
-      fieldToMerge.clear();
-
-    if(mergeKeys.size() != dateFieldName.size()){
-      std::cerr << "mergeJsonFiles: mismatch between fundamental fields to "
-                << " merge and the size of the date-field-name vector"
-                << std::endl;
-      std::abort();  
-    }
-
-    nlohmann::ordered_json *jsonMergedRef;
-    nlohmann::ordered_json *jsonUpdRef;
-
-    for(size_t i=0; i<mergeKeys.size();++i){
-
-      std::string dateA0("");
-      std::string dateB0("");
-      std::string dateA1("");
-      std::string dateB1("");
-      double dateA0Num=std::numeric_limits<double>::signaling_NaN();
-      double dateB0Num=std::numeric_limits<double>::signaling_NaN();
-      double dateA1Num=std::numeric_limits<double>::signaling_NaN();
-      double dateB1Num=std::numeric_limits<double>::signaling_NaN();
-     
-      jsonMergedRef = 
-        JsonFunctions::getTableReference(jsonMerged,mergeKeys[i]);
-      jsonUpdRef = 
-        JsonFunctions::getTableReference(jsonUpd,mergeKeys[i]);      
-
-      if( !(jsonMergedRef != nullptr) ){
-        std::cerr << "mergeJsonFiles: main fundamental file lacks the fields: "
-                  << std::endl;
-        for(size_t j=0; j<mergeKeys.size();++j){
-          std::cerr << mergeKeys[i][j] << std::endl;
-        }
+      bool removedPart     = std::filesystem::remove(outputFilePath.c_str());
+      if(!removedPart){
+        std::cerr << "updateAndMergeHistoricalData: failed to remove part file "
+                  << outputFilePath << std::endl;
         std::abort();
       }
-      
-      if( jsonMergedRef != nullptr && jsonUpdRef != nullptr){
-        size_t idxMerged = jsonMergedRef->size();
-        if(idxMerged>0){      
-          JsonFunctions::getJsonString(jsonMergedRef->front()[dateFieldName[i]],dateA0);
-          JsonFunctions::getJsonString(jsonMergedRef->back()[dateFieldName[i]],dateB0);
-          dateA0Num = DateFunctions::convertToFractionalYear(dateA0);
-          dateB0Num = DateFunctions::convertToFractionalYear(dateB0);
-        }
+      std::filesystem::rename(mergedFilePath.c_str(),origFilePath.c_str());                                              
+    }    
+  }
 
 
-        size_t idxUpd = jsonUpdRef->size();
-        if(idxUpd>0){
-          JsonFunctions::getJsonString(jsonUpdRef->front()[dateFieldName[i]],dateA1);
-          JsonFunctions::getJsonString(jsonUpdRef->back()[dateFieldName[i]],dateB1);
-          dateA1Num = DateFunctions::convertToFractionalYear(dateA1);
-          dateB1Num = DateFunctions::convertToFractionalYear(dateB1);
-        }
-
-        if(    !std::isnan(dateA0Num) && !std::isnan(dateB0Num) 
-            && !std::isnan(dateA1Num) && !std::isnan(dateB1Num)){
-
-          double dateMergedStart=dateB0Num;
-          double dateUpdStart   =dateA1Num;
-
-          bool append=true;
-
-          if(dateA0Num > dateB0Num){
-            append=false;
-          }
-
-
-          double numericTolerance=std::numeric_limits<double>::epsilon()*10;
-          if(std::abs(dateMergedStart-dateUpdStart) <= numericTolerance){
-            std::cerr << "mergeJsonFiles: there is no overlapping"
-                      << " date between these files"
-                      << std::endl;
-            std::cerr << filePathOriginal << std::endl;
-            std::cerr << filePathUpd << std::endl;
-            std::abort();
-          }
-
-          //Delete all of the common dates: it seems that when a date range
-          //is requested from EOD, that earlier dates outside of the range
-          //might also be included.
-          for (size_t j =0; j<jsonUpdRef->size();++j){
-            std::string dateJ("");
-            JsonFunctions::getJsonString(
-              jsonUpdRef[j][dateFieldName[i].c_str()],dateJ);
-            
-            for(size_t k=0; k<jsonMergedRef->size(); ++k){
-              std::string dateK("");
-              JsonFunctions::getJsonString(
-                jsonMergedRef[k][dateFieldName[i].c_str()],dateK);
-              if(std::strcmp(dateJ.c_str(),dateK.c_str())==0){
-                jsonMergedRef->erase(k);
-                break;
-              }              
-            }
-          }
-
-          if(append){
-            //jsonMergedRef->erase(jsonMergedRef->size()-1);
-            jsonMergedRef->insert(jsonMergedRef->end(),jsonUpdRef->begin(),jsonUpdRef->end());
-          }else{
-            //jsonMergedRef->erase(0);
-            jsonMergedRef->insert(jsonMergedRef->begin(),jsonUpdRef->begin(),jsonUpdRef->end());
-          }
-
-
-          bool here=true;
-        }
+  if(mergeFiles){
+    if(verbose){
+      if(!mergeSuccess){
+        std::cout << '\t' << fileName << '\t' 
+                  << "failed-to-update" << std::endl;
+      }     
+    }
+    return mergeSuccess;
+  }else{
+    if(verbose){
+      if(!success){
+        std::cout << '\t' << fileName << '\t' 
+                  << "failed to download complete file" << std::endl;
       }
     }
-
-    mergeSuccessful=true;
+    return success;
   }
-
-  //----------------------------------------
-  if(  EOD_DATA_TYPE == EOD_HISTORICAL_DATA 
-    || EOD_DATA_TYPE == EOD_FOREX_DATA){
-
-
-    if(jsonMerged.size()>1){
-      std::string dateA0("");
-      std::string dateB0("");
-      std::string dateA1("");
-      std::string dateB1("");
-
-      size_t idxMerged=jsonMerged.size()-1;
-      JsonFunctions::getJsonString(jsonMerged[0]["date"],dateA0);
-      JsonFunctions::getJsonString(jsonMerged[idxMerged]["date"],dateB0);
-
-      size_t idxUpd=jsonUpd.size();
-      if(idxUpd > 1){
-        idxUpd=idxUpd-1;
-        JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
-        JsonFunctions::getJsonString(jsonUpd[idxUpd]["date"],dateB1);
-      }else if(idxUpd==1){
-        JsonFunctions::getJsonString(jsonUpd[0]["date"],dateA1);
-        dateB1=dateA1;
-      }
-
-      if(     dateA0.size()>0 && dateB0.size()>0 
-          &&  dateA1.size()>0 && dateB1.size()>0){
-
-        double dateA0Num= DateFunctions::convertToFractionalYear(dateA0);
-        double dateB0Num= DateFunctions::convertToFractionalYear(dateB0);
-        double dateA1Num= DateFunctions::convertToFractionalYear(dateA1);
-        double dateB1Num= DateFunctions::convertToFractionalYear(dateB1);
-
-        double dateMergedStart=dateB0Num;
-        double dateUpdStart   =dateA1Num;
-
-        bool append=true;
-
-        if(dateA0Num > dateB0Num){
-          append=false;
-        }
-
-
-        double numericTolerance=std::numeric_limits<double>::epsilon()*10;
-        if(std::abs(dateMergedStart-dateUpdStart) > numericTolerance){
-          std::cerr << "mergeJsonFiles: there is no overlapping"
-                    << " date between these files"
-                    << std::endl;
-          std::cerr << filePathOriginal << std::endl;
-          std::cerr << filePathUpd << std::endl;
-          std::abort();
-        }
-
-        if(append){
-          jsonMerged.erase(jsonMerged.size()-1);
-          jsonMerged.insert(jsonMerged.end(),jsonUpd.begin(),jsonUpd.end());
-        }else{
-          jsonMerged.erase(0);
-          jsonMerged.insert(jsonMerged.begin(),jsonUpd.begin(),jsonUpd.end());
-        }
-
-
-        mergeSuccessful=true;
-      }else{
-        mergeSuccessful=false;
-      }
-
-      
-      
-    }
-    
-    //mergeSuccessful=true;
-
-  }
-
-  if(mergeSuccessful){
-    std::ofstream outputFileStream(filePathMerged, 
-        std::ios_base::trunc | std::ios_base::out);
-    outputFileStream << jsonMerged;
-    outputFileStream.close();
-  }
-
-  return mergeSuccessful;
-
 };
 
 //==============================================================================
@@ -723,6 +381,8 @@ int main (int argc, char* argv[]) {
   bool gapFillPartialDownload;
   bool forceCompleteDownload;
   bool verbose;
+
+  unsigned int eodFileTypeRequested;
 
   unsigned int mode;
 
@@ -838,43 +498,12 @@ int main (int argc, char* argv[]) {
     gapFillPartialDownload    = gapFillPartialDownloadInput.getValue();
     forceCompleteDownload     = forceCompleteDownloadInput.getValue();
     verbose                   = verboseInput.getValue();
+    
+    eodFileTypeRequested = getEODFileType(eodUrlTemplate);
 
-    //if(tickerFileListPath.length()==0 
-    //    && singleTickerNameToFetch.length()==0 
-    //    && exchangeListFileName.length()==0){
-    //  throw std::invalid_argument(
-    //    " One of the following tags must be provided to define "
-    //    "an output file path: "
-    //    "ticker file list path (-t), or an exchange list file (-l)");         
-    //}
-
-    //if( (    tickerFileListPath.length() !=0 
-    //      || exchangeListFileName.length() !=0 ) && 
-    //    (firstListEntry != -1 && lastListEntry != -1) ){
-    //      if(lastListEntry < firstListEntry){
-    //        throw std::invalid_argument(
-    //          "The last list entry (-e) is smaller than the"
-    //          " first list entry (-s).");         
-    //      }
-    //}    
-
-    //if( tickerFileListPath.length() != 0 ){
-    //  if( exchangeCode.length() ==0){
-    //    throw std::invalid_argument(
-    //      "Both the exchange code (-x) and exchange list "
-    //      "file name (-l) must be set: one of these arguments is missing.");               
-    //  }
-    //}
-
-
-    //if(exchangeCode.length() > 0 && exchangeListFileName.length() > 0){
-    //  throw std::invalid_argument(
-    //    "Cannot set both the exchange code (-x) and exchange list "
-    //    "file name (-l).");               
-    //}
-
-
-
+    //
+    // Identify the mode
+    //
     mode = MODE_INVALID;
 
     if(singleTickerNameToFetch.length()==0){
@@ -951,6 +580,28 @@ int main (int argc, char* argv[]) {
         std::cout << "    " << singleTickerNameToFetch << std::endl;
       }
 
+      std::cout << "  Type of data requested " << std::endl;
+      switch(eodFileTypeRequested){
+        case EOD_FUNDAMENTAL_DATA:{
+          std::cout << "    fundamental data" << std::endl;
+        }break;
+        case EOD_HISTORICAL_DATA:{
+          std::cout << "    historical data" << std::endl;
+        }break;
+        case EOD_FOREX_DATA:{
+          std::cout << "    forex data" << std::endl;
+        }break;
+        case EOD_EXCHANGE_DATA:{
+          std::cout << "    exchange data" << std::endl;
+        }break;
+        case EOD_INVALID_DATA:{
+          throw std::invalid_argument(
+              "getEODFileType did not recognize the data type in the url");
+        }break;
+        default:
+          throw std::invalid_argument(
+              "getEODFileType returned a completely invalid value");
+      };
     }
   } catch (TCLAP::ArgException &e){ 
     std::cerr << "TCLAP::ArgException: "   << e.error() 
@@ -969,6 +620,7 @@ int main (int argc, char* argv[]) {
                                              eodUrlTemplate.size()-i0);
   }  
 
+  //============================================================================
   if( mode == MODE_FETCH_EXCHANGE_LIST ){
       std::string eodUrl = eodUrlTemplate;
    
@@ -996,6 +648,7 @@ int main (int argc, char* argv[]) {
       }
   }
 
+  //============================================================================
   if( mode == MODE_FETCH_SINGLE_EXCHANGE){
 
     std::string eodUrl = eodUrlTemplate;
@@ -1026,6 +679,7 @@ int main (int argc, char* argv[]) {
     }
   }
 
+  //============================================================================
   if(   mode == MODE_FETCH_SINGLE_TICKER){
 
     std::vector< std::string > tickerNames;
@@ -1068,61 +722,40 @@ int main (int argc, char* argv[]) {
       std::string removeStr("\"");
       StringFunctions::removeFromString(outputFilePath,removeStr); 
 
-      
-      bool mergeFiles=false;
-      std::string origFilePath("");
-      
-      if(!forceCompleteDownload){
 
-        std::string fromDate("");
-        std::string toDate("");
-
-        getDateOfMostRecentDataItem(outputFilePath,fromDate);
-        DateFunctions::getTodaysDate(toDate);
-
-        if(fromDate.size()>0 && toDate.size()>0){
-          eodUrl.append("&from=");
-          eodUrl.append(fromDate);
-          eodUrl.append("&to=");
-          eodUrl.append(toDate);
-          eodUrl.append("&period=d");
-          origFilePath   = outputFilePathNoExt+fileType;
-          outputFilePath = outputFilePathNoExt+".part"+fileType;
-          mergeFiles=true;
-        }
+      bool success=false;
+      if(eodFileTypeRequested == EOD_HISTORICAL_DATA 
+          && !forceCompleteDownload){
+        success = updateAndMergeHistoricalData(eodUrl,outputFilePath,verbose);
+        if(verbose && success == true){
+          std::cout << '\t' << fileName << " (updated)" << std::endl;
+        }          
+        if( success == false){
+          std::cerr << "Error: updateAndMergeHistoricalData failed to update" 
+                    << std::endl;
+          std::cerr << '\t' << eodUrl << std::endl;
+          std::cerr << '\t' << fileName << std::endl;
+        }         
+      }else{
+        success = CurlToolkit::downloadFile(eodUrl,outputFilePath,fileType,verbose);
+        if(verbose && success == true){
+          std::cout << '\t' << fileName << std::endl;
+        }          
+        if( success == false){
+          std::cerr << "Error: CurlToolkit::downloadFile failed to get" 
+                    << std::endl;
+          std::cerr << '\t' << eodUrl << std::endl;
+          std::cerr << '\t' << fileName << std::endl;
+        }        
       }
-
-      bool success = 
-        CurlToolkit::downloadFile(eodUrl,outputFilePath,fileType,verbose);
       
-      bool mergeSuccess=false;
-      if(mergeFiles && success){
-        std::string mergedFilePath = outputFilePathNoExt+".merged"+fileType;
-        mergeSuccess = 
-          mergeJsonFiles(origFilePath,outputFilePath,mergedFilePath);      
-      }
+  
 
-      if(verbose && success == true){
-        if(mergeFiles){
-          if(mergeSuccess){
-            std::cout << '\t' << fileName << '\t' << "updated-existing-file" << std::endl;
-          }else{
-            std::cout << '\t' << fileName << '\t' << "failed-to-update" << std::endl;
-          }
-        }else{
-            std::cout << '\t' << fileName << std::endl;
-        }
-      }    
-      if( success == false){
-        std::cerr << "Error: CurlToolkit::downloadFile failed to get" 
-                  << std::endl;
-        std::cerr << '\t' << eodUrl << std::endl;
-        std::cerr << '\t' << fileName << std::endl;
-      }
     }
     
   }
 
+  //============================================================================
   if(mode==MODE_FETCH_MULTIPLE_TICKER_FILES){
 
     std::ifstream tickerFileListPathStream(tickerFileListPath.c_str());
@@ -1170,19 +803,37 @@ int main (int argc, char* argv[]) {
         bool successTickerDownload=false;
         if( (!fileExists && gapFillPartialDownload) || !gapFillPartialDownload){ 
                                   
-          successTickerDownload = 
-            CurlToolkit::downloadFile(eodUrl,filePath,fileType, false);        
 
-          if(successTickerDownload == false){
-            std::cout << count << "." 
-                      << '\t' << ticker << "." << exchangeCode << std::endl 
-                      << '\t' << "Error: failed to download" << std::endl
-                      << '\t' << eodUrl << std::endl;
-          } 
-          if(verbose && successTickerDownload == true){
-            std::cout << count << "." << '\t' << ticker << "." << exchangeCode 
-                      << std::endl;
-          }         
+          bool successTickerDownload = false;
+
+          if(eodFileTypeRequested == EOD_HISTORICAL_DATA 
+              && !forceCompleteDownload){
+            successTickerDownload 
+              = updateAndMergeHistoricalData(eodUrl,filePath,false);
+            if(verbose){
+              if(successTickerDownload){
+                std::cout << count << "." << '\t' << ticker << "." << exchangeCode 
+                          << '\t' << "(updated)" << std::endl;
+              }else{
+                std::cout << count << "." << '\t' << ticker << "." << exchangeCode 
+                          << '\t' << "(update failed)" << std::endl;
+              }
+            }
+          }else{
+            successTickerDownload 
+              = CurlToolkit::downloadFile(eodUrl,filePath,fileType,false);
+            if(verbose){
+              if(successTickerDownload){
+                std::cout << count << "." << '\t' << ticker << "." << exchangeCode 
+                          << std::endl;
+              }else{
+                std::cout << count << "." 
+                          << '\t' << ticker << "." << exchangeCode << std::endl 
+                          << '\t' << "Error: failed to download" << std::endl
+                          << '\t' << eodUrl << std::endl;                
+              }
+            }
+          }
         
         }else{
           if(verbose && fileExists && gapFillPartialDownload){
@@ -1230,8 +881,6 @@ int main (int argc, char* argv[]) {
             StringFunctions::findAndReplaceString(
                 eodUrlPrimary,"{TICKER_CODE}",tickerPrimaryCode);
 
-            //std::string fileNamePrimary = primaryEodTickerName; //This will include the exchange code
-            //fileNamePrimary.append(".json");
             std::string fileNamePrimary;
             FinancialAnalysisFunctions::createEodFileName(tickerPrimaryCode,
                                         exchangeCodePrimary,fileType,
@@ -1281,6 +930,8 @@ int main (int argc, char* argv[]) {
     }
     
   }
+
+  //============================================================================
 
   if(mode==MODE_FETCH_MULTIPLE_EXCHANGE_FILES){
     std::ifstream exchangeListPathStream(exchangeListFileName.c_str());
@@ -1342,6 +993,7 @@ int main (int argc, char* argv[]) {
     }
   }
 
+  //============================================================================
   if(mode == MODE_FETCH_FOREX_FILES_FROM_LIST){
     std::ifstream csvFile(forexListFileName);
     if(csvFile.is_open()){

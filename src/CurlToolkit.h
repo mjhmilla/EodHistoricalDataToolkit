@@ -38,28 +38,14 @@ class CurlToolkit {
 
 
 
-    static bool downloadFile( std::string &eodUrl, 
-                                  std::string &outputFilePath, 
-                                  std::string &fileType,
-                                  bool verbose){
+    static bool downloadFile( const std::string &eodUrl, 
+                              const std::string &outputFilePath, 
+                              const std::string &fileType,
+                              bool verbose){
 
       bool success = false;
       unsigned int downloadAttempts=0;
 
-      //std::stringstream ss;
-      //ss << outputFolder << outputFileName;
-      //std::string outputFilePathName = ss.str();
-      //std::string removeStr("\"");
-      //StringFunctions::removeFromString(outputFilePathName,removeStr); 
-
-      //bool fileExists=false;
-      //if(skipIfFileExists){
-      //  std::filesystem::path filePath=outputFilePath;
-      //  fileExists = std::filesystem::exists(filePath); 
-      //  if(fileExists){
-      //    success=true;
-      //  }       
-      //}      
 
       while(downloadAttempts < DOWNLOAD_ATTEMPTS && !success){
 
