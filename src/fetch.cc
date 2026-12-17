@@ -32,6 +32,7 @@ const unsigned int EOD_FUNDAMENTAL_DATA = 1001;
 const unsigned int EOD_FOREX_DATA       = 1002;
 const unsigned int EOD_EXCHANGE_DATA    = 1003;
 const unsigned int EOD_INVALID_DATA     = 1999;
+
 //==============================================================================
 template <typename T>
 std::vector<size_t> sort_indices(const std::vector<T> &v, bool sortAscending){
@@ -171,7 +172,8 @@ void getDateOfMostRecentDataItem( const std::string &fullFilePath,
 bool mergeHistoricalDataJsonFiles(
     const std::string &filePathOriginal,
     const std::string &filePathUpd,
-    const std::string &filePathMerged){
+    const std::string &filePathMerged,
+    bool verbose){
 
       
   nlohmann::ordered_json jsonMerged; 
@@ -238,25 +240,26 @@ bool mergeHistoricalDataJsonFiles(
 
 
       double numericTolerance=std::numeric_limits<double>::epsilon()*10;
+
       if(std::abs(dateOrigCommon-dateUpdCommon) > numericTolerance){
-        std::cerr << "mergeJsonFiles: there is no overlapping"
-                  << " date between these files"
-                  << std::endl;
-        std::cerr << filePathOriginal << std::endl;
-        std::cerr << filePathUpd << std::endl;
-        std::abort();
-      }
-
-      if(append){
-        jsonMerged.erase(jsonMerged.size()-1);
-        jsonMerged.insert(jsonMerged.end(),jsonUpd.begin(),jsonUpd.end());
+        if(verbose){
+          std::cout << "  mergeHistoricalDataJsonFiles" << std::endl;
+          std::cout << "    there is no overlapping date between these files"
+                    << std::endl;
+          std::cout << '\t' << filePathOriginal << std::endl;
+          std::cout << '\t' << filePathUpd << std::endl;
+        }
+        mergeSuccessful=false;        
       }else{
-        jsonMerged.erase(0);
-        jsonMerged.insert(jsonMerged.begin(),jsonUpd.begin(),jsonUpd.end());
-      }
-
-
-      mergeSuccessful=true;
+        if(append){
+          jsonMerged.erase(jsonMerged.size()-1);
+          jsonMerged.insert(jsonMerged.end(),jsonUpd.begin(),jsonUpd.end());
+        }else{
+          jsonMerged.erase(0);
+          jsonMerged.insert(jsonMerged.begin(),jsonUpd.begin(),jsonUpd.end());
+        }
+        mergeSuccessful=true;        
+      }      
     }else{
       mergeSuccessful=false;
     }
@@ -298,7 +301,7 @@ bool updateAndMergeHistoricalData(
   std::string toDate("");
 
   getDateOfMostRecentDataItem(outputFilePath,fromDate);
-  DateFunctions::getTodaysDate(toDate);
+  DateFunctions::getYesterdaysDate(toDate);
 
 
   bool mergeFiles=false;
@@ -318,50 +321,61 @@ bool updateAndMergeHistoricalData(
 
   }
   
-  bool success = 
-    CurlToolkit::downloadFile(eodUrl,outputFilePath,fileType,verbose);
-  
+  bool downloaded=false;
+  bool uptoDate=false;
+  if(fromDate.compare(toDate.c_str()) != 0){
+   downloaded = 
+      CurlToolkit::downloadFile(eodUrl,outputFilePath,fileType,false);
+  }else{
+    uptoDate=true;
+  }
 
   bool mergeSuccess=false;
-  if(success && mergeFiles){
-    std::string mergedFilePath = outputFilePathNoExt+".merged"+fileType;
-    mergeSuccess = 
-      mergeHistoricalDataJsonFiles(origFilePath,outputFilePath,mergedFilePath);  
-    if(mergeSuccess){
+  if(downloaded && mergeFiles){
+
+    std::string mergedFilePath = outputFilePathNoExt+".merged"+fileType;    
+    mergeSuccess = mergeHistoricalDataJsonFiles(origFilePath,outputFilePath,
+                                                mergedFilePath,false); 
+
+    //clean up
+    if(std::filesystem::exists(origFilePath.c_str())){
       bool removedOriginal = std::filesystem::remove(origFilePath.c_str());      
-      if(!removedOriginal){
-        std::cerr << "updateAndMergeHistoricalData: failed to remove original file "
-                  << origFilePath << std::endl;
-        std::abort();
-      }
+    }
+    if(std::filesystem::exists(outputFilePath.c_str())){
       bool removedPart     = std::filesystem::remove(outputFilePath.c_str());
-      if(!removedPart){
-        std::cerr << "updateAndMergeHistoricalData: failed to remove part file "
-                  << outputFilePath << std::endl;
-        std::abort();
-      }
-      std::filesystem::rename(mergedFilePath.c_str(),origFilePath.c_str());                                              
+    }
+    if(std::filesystem::exists(mergedFilePath.c_str())){
+      std::filesystem::rename(mergedFilePath.c_str(),origFilePath.c_str()); 
+    }
+
+    if(!mergeSuccess){
+      eodUrl  = eodUrlIn;
+      downloaded = CurlToolkit::downloadFile(eodUrl,origFilePath,fileType,false);
     }    
   }
 
 
-  if(mergeFiles){
-    if(verbose){
-      if(!mergeSuccess){
-        std::cout << '\t' << fileName << '\t' 
-                  << "failed-to-update" << std::endl;
-      }     
-    }
-    return mergeSuccess;
-  }else{
-    if(verbose){
-      if(!success){
-        std::cout << '\t' << fileName << '\t' 
-                  << "failed to download complete file" << std::endl;
-      }
-    }
-    return success;
+
+
+
+  if(verbose){
+    if(mergeSuccess){
+      std::cout << "(update)" << std::endl;
+    }else if(downloaded){
+        std::cout << "(full-download)" << std::endl;
+    }else if(uptoDate){
+          std::cout << "(already up-to-date)" << std::endl;
+    }else{
+      std::cout << "(failed: no working file available)" << std::endl;
+    } 
   }
+  
+
+
+  bool workingFileAvailable= (mergeSuccess || downloaded || uptoDate);
+
+  return workingFileAvailable;
+
 };
 
 //==============================================================================
@@ -724,24 +738,16 @@ int main (int argc, char* argv[]) {
 
 
       bool success=false;
-      if(eodFileTypeRequested == EOD_HISTORICAL_DATA 
-          && !forceCompleteDownload){
+      if(eodFileTypeRequested == EOD_HISTORICAL_DATA && !forceCompleteDownload){
+        std::cout << ticker << "." << exchangeCode << '\t';
         success = updateAndMergeHistoricalData(eodUrl,outputFilePath,verbose);
-        if(verbose && success == true){
-          std::cout << '\t' << fileName << " (updated)" << std::endl;
-        }          
-        if( success == false){
-          std::cerr << "Error: updateAndMergeHistoricalData failed to update" 
-                    << std::endl;
-          std::cerr << '\t' << eodUrl << std::endl;
-          std::cerr << '\t' << fileName << std::endl;
-        }         
+        
       }else{
         success = CurlToolkit::downloadFile(eodUrl,outputFilePath,fileType,verbose);
         if(verbose && success == true){
           std::cout << '\t' << fileName << std::endl;
         }          
-        if( success == false){
+        if(!success){
           std::cerr << "Error: CurlToolkit::downloadFile failed to get" 
                     << std::endl;
           std::cerr << '\t' << eodUrl << std::endl;
@@ -808,17 +814,8 @@ int main (int argc, char* argv[]) {
 
           if(eodFileTypeRequested == EOD_HISTORICAL_DATA 
               && !forceCompleteDownload){
-            successTickerDownload 
-              = updateAndMergeHistoricalData(eodUrl,filePath,false);
-            if(verbose){
-              if(successTickerDownload){
-                std::cout << count << "." << '\t' << ticker << "." << exchangeCode 
-                          << '\t' << "(updated)" << std::endl;
-              }else{
-                std::cout << count << "." << '\t' << ticker << "." << exchangeCode 
-                          << '\t' << "(update failed)" << std::endl;
-              }
-            }
+            std::cout << count << "." << '\t' << ticker << "." << exchangeCode << '\t';
+            successTickerDownload = updateAndMergeHistoricalData(eodUrl,filePath,true);
           }else{
             successTickerDownload 
               = CurlToolkit::downloadFile(eodUrl,filePath,fileType,false);

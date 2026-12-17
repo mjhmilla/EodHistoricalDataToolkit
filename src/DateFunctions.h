@@ -165,6 +165,17 @@ class DateFunctions {
 
     }
     //==========================================================================
+    static void getYesterdaysDate(std::string &yesterdayDateUpd){
+
+      auto date = date::floor<date::days>(std::chrono::system_clock::now());  
+      auto ymd = date::year_month_day{date-date::days(1)};
+            
+      std::stringstream ss;
+      ss << ymd;
+      yesterdayDateUpd = ss.str();
+
+    }
+    //==========================================================================
     static int getIndexClosestToDate(
                   const std::string &date, 
                   const std::vector< std::string > &dateSet){
