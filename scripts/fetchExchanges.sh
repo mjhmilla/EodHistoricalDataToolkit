@@ -3,5 +3,5 @@
 #SPDX-License-Identifier: MIT
 
 cd ${EOD_TOOLKIT_HOME}/build
-./fetch -f ${EOD_TOOLKIT_HOME}/data/ -u ${EOD_EXCHANGES} -k ${EOD_API_TOKEN} -l exchanges.json
+./fetch -f ${EOD_TOOLKIT_HOME}/data/ -u ${EOD_EXCHANGES} -k ${EOD_API_TOKEN} -l ${EOD_TOOLKIT_HOME}/data/exchange-list.json
 cd ..

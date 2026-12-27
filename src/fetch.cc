@@ -501,7 +501,7 @@ int main (int argc, char* argv[]) {
     apiKey                    = apiKeyInput.getValue();
     eodUrlTemplate            = eodUrlInput.getValue();
     exchangeCode              = exchangeCodeInput.getValue();
-    forexListFileName                 = forexListFileNameInput.getValue();
+    forexListFileName         = forexListFileNameInput.getValue();
     fundamentalDataFolder     = fundamentalDataFolderInput.getValue();
     exchangeListFileName      = exchangeListFileNameInput.getValue();
     tickerFileListPath        = tickerFileListPathInput.getValue();
