@@ -12,6 +12,7 @@ data/STU_test/*
 build/*
 !build/.gitkeep
 *.txt
+octave-workspace
 !config/*
 !data/exchanges.json
 !data/STU.json
