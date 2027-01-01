@@ -1,17 +1,7 @@
 function dataSeries = readComdirectPdfTransaction(fullFilePath, settings,verbose)
 
 
-%settings.labels={'Date',...
-%                 'Type',...
-%                 'ISIN',...
-%                   'Name',...
-%                   'Exchange',...
-%                   'Number',...
-%                   'Price',...
-%                 'Currency',...
-%                 'Market Value',...
-%                 'Service Fees',...
-%                 'Taxes'};
+
                  
                  
 fid = fopen(fullFilePath);
@@ -24,8 +14,14 @@ while( ~feof(fid))
 end
 fclose(fid);
 
-dataSeries = cell(length(settings.labels),1);
+dataSeries = cell(1,length(settings.labels));
 
+isMultiTransaction=0;
+
+
+
+isBuy=0;
+isSell=0;
 
 for i=1:1:length(settings.labels)
   
@@ -43,10 +39,12 @@ for i=1:1:length(settings.labels)
       n       = getLineNumberThatContainsKeyword(fileContents,'Wertpapierkauf');
       if(n~=-1)
         dataSeries{i}='Buy';
+        isBuy=1;
       else 
         n = getLineNumberThatContainsKeyword(fileContents,'Wertpapierverkauf');
         if(n~=-1)
           dataSeries{i}='Sell';
+          isSell=1;
         else
           assert(0,'Error: cannot identify if transaction is buy/sell');
         endif
@@ -76,86 +74,158 @@ for i=1:1:length(settings.labels)
       excStr  = strtrim(fileContents{n}(idxA:end));
       dataSeries{i}=excStr;
       
-    case 'Number'
-      n       = getLineNumberThatContainsKeyword(fileContents,'Nennwert');        
-      idxB    = strfind(fileContents{n},'Zum Kurs von');
-      idxB    = idxB-1;
-      n       =n+1;
-      idxA    =strfind(fileContents{n},'St.')+length('St.');
-      stkStr  =strtrim(fileContents{n}(idxA:1:idxB));
-      dataSeries{i}=stkStr;
-      
-    case 'Price'
-      n       = getLineNumberThatContainsKeyword(fileContents,'Zum Kurs von');        
-      idxA    = strfind(fileContents{n},'Zum Kurs von');
-      n=n+1;
-      idxB    = strfind(fileContents{n}(idxA:end),' ');
-      idxC    = idxA+idxB(1);
-      priceStr = strtrim(fileContents{n}(idxC:end));
-      priceStr=strrep(priceStr,',','.');
-      dataSeries{i}=priceStr;            
     case 'Currency'
-      n       = getLineNumberThatContainsKeyword(fileContents,'Zum Kurs von');        
-      idxA    = strfind(fileContents{n},'Zum Kurs von');
-      n=n+1;
-      idxB    = strfind(fileContents{n}(idxA:end),' ');
-      idxC    = idxA+idxB(1)-1;
-      currStr = strtrim(fileContents{n}(idxA:1:idxC));
+      n       = getLineNumberThatContainsKeyword(fileContents,'Kurswert');        
+      
+      idxK   = strfind(fileContents{n},'Kurswert');
+      idxEnd  = idxK+length('Kurswert')-1;
+      
+      if(strcmp(fileContents{n+1}(idxK),'-')==0)
+        isMultiTransaction=1;
+      endif
+            
+      currStr='';      
+      if(isMultiTransaction==1)
+        idxT = length(fileContents{n});
+        while (strcmp(fileContents{n}(idxT),'-')==0)
+          n=n+1;
+          idxT = length(fileContents{n});          
+        endwhile
+        n=n+1;  
+        idxT = length(fileContents{n});
+        
+        while (strcmp(fileContents{n}(idxT),' ')==0)
+          idxT=idxT-1;
+        endwhile
+        while (strcmp(fileContents{n}(idxT),' ')==1)
+          idxT=idxT-1;
+        endwhile
+        idxB = idxT+1;
+        while (strcmp(fileContents{n}(idxT),' ')==0)
+          idxT=idxT-1;
+        endwhile
+        idxA = idxT;
+        currStr = strtrim(fileContents{n}(idxA:1:idxB));
+      
+      else       
+        idxA = strfind(fileContents{n},':');
+        idxSp = strfind(fileContents{n}(idxA:end),' ');        
+        idxB = idxA+idxSp(2);
+        idxA=idxA+1;
+        
+        currStr = strtrim(fileContents{n}( idxA:1:idxB ) );
+      
+      endif      
+    
       dataSeries{i}=currStr;
+
+      
     case 'Market Value'
       
       n      = getLineNumberThatContainsKeyword(fileContents,'Kurswert');        
-      idxA   = strfind(fileContents{n},':');
-      if(~isempty(idxA))
-        idxB   = strfind(fileContents{n}(idxA:end),' ');
-        idxB   = idxA + idxB(2);
-        mktVal = strtrim(fileContents{n}(idxB:end));      
-        mktVal = strrep(mktVal,'.','');      
-        mktVal = strrep(mktVal,',','.');
+      idxKW  = strfind(fileContents{n},'Kurswert');
+                      
+      if(isMultiTransaction==0)
+        idxA   = strfind(fileContents{n},':');        
+        idxB   = strfind(fileContents{n}(idxA:end),',');
+        idxC   = idxB(1)+idxA;
+        idxD   = idxC; 
+        while strcmp(fileContents{n}(idxC),' ')==0
+          idxC=idxC-1;
+        endwhile
+        while (strcmp(fileContents{n}(idxD),' ')==0 ...
+              && idxD < length(fileContents{n}))
+          idxD=idxD+1;
+        endwhile
+        mktVal = strtrim(fileContents{n}(idxC:idxD)); 
+        mktVal = formatPrice(mktVal);
         dataSeries{i}=mktVal;        
-      else
-        %There are multiple orders recorded in this single message.
-        idxEnd   = strfind(fileContents{n},'Kurswert')+length('Kurswert');
-        idxEnd   = min(idxEnd, length(fileContents{n}));
-        n=n+1;
-        mktValTotal = 0.;
-        while (strcmp(fileContents{n}(idxEnd),'-')==0 && n < length(fileContents))
-          idxA=idxEnd;
-          while(strcmp(fileContents{n}(idxA),' ')==0 && idxA > 1)
-            idxA=idxA-1;
-          endwhile
-          assert(idxA ~= 0,'Error: parsing multiple market value transactions');
-          mktValStr=fileContents{n}(idxA:end);
-          mktValStr=strrep(mktValStr,'.','');
-          mktValStr=strrep(mktValStr,',','.');
-          mktVal=str2double(mktValStr);
-          mktValTotal=mktValTotal+mktVal;          
+      endif 
+      
+      if(isMultiTransaction==1)
+        idxKW   = strfind(fileContents{n},'Kurswert');
+        
+        while (strcmp(fileContents{n}(idxKW),'-')==0)
           n=n+1;
         endwhile
-        assert(n < length(fileContents),'Error: parsing multiple market value transactions');
+        n=n+1;        
+
+        idxA = strfind(fileContents{n}(idxKW:end),',');
+        idxB = idxA(1)+idxKW;
+        idxC = idxB;
         
-        mktValStr= sprintf('%1.2f',mktValTotal);
+        while strcmp(fileContents{n}(idxB),' ')==0
+          idxB=idxB-1;
+        endwhile
+        while (strcmp(fileContents{n}(idxC),' ')==0 ...
+              && idxC < length(fileContents{n}))
+          idxC=idxC+1;
+        endwhile
+        
+        mktValStr=fileContents{n}(idxB:idxC);
+        mktValStr=formatPrice(mktValStr);
         dataSeries{i}=mktValStr;
       endif
 
-
+    case 'Share Count'
+      n       = getLineNumberThatContainsKeyword(fileContents,'Nennwert');        
+      idxB    = strfind(fileContents{n},'Zum Kurs von');
+      idxB    = idxB-1;
+      n       = n+1;
+      idxStk  = strfind(fileContents{n},'St.');
+      idxA    = idxStk+length('St.');
       
-    case 'Service Fees'
-      found=0;
-      feeSign=1;
-      idxA=0;
-      keyPhrase='';
-      if(strcmp(dataSeries{settings.idxType},'Buy'))
+      if(isMultiTransaction==1)        
+        while (strcmp(fileContents{n}(idxStk),'-')==0)
+          n=n+1;
+        endwhile
+        n=n+1;        
+      endif
+      
+      stkStr  =strtrim(fileContents{n}(idxA:1:idxB));
+      dataSeries{i}=stkStr;        
+      
+      
+      
+    case 'Share Price'
+      
+##      n       = getLineNumberThatContainsKeyword(fileContents,'Zum Kurs von');        
+##      idxA    = strfind(fileContents{n},'Zum Kurs von');
+##      idxCur  = idxA;
+##      
+##      if(isMultiTransaction==1)
+##        while (strcmp(fileContents{n}(idxCur),'-')==0)
+##          n=n+1;
+##        endwhile
+##        n=n+1;        
+##      else 
+##        n=n+1;
+##      endif
+##            
+##      idxB    = strfind(fileContents{n}(idxA:end),' ');
+##      idxC    = idxA+idxB(1);
+##      idxD    = strfind(fileContents{n}(idxA:end),',');
+##      idxD    = idxA+idxD(1);
+##      while (strcmp(fileContents{n}(idxD),' ')==0 ...
+##             && idxD < length(fileContents{n}))
+##        idxD=idxD+1;
+##      endwhile
+##      priceStr = fileContents{n}(idxC:1:idxD);
+##      priceStr=formatPrice(priceStr);
+      mktVal = str2double(dataSeries{settings.idxMarketValue});
+      shareCount=str2double(dataSeries{settings.idxShareCount});
+      priceVal=mktVal/shareCount;
+      dataSeries{i}=sprintf('%1.2f',priceVal);         
+      
+      
+      
+    case 'Purchase Price'
+      
+      priceStr='';
+      
+      if(isBuy==1)
+        idxA=0;      
         keyPhrase = 'Zu Ihren Lasten vor Steuern';
-        feeSign   = 1;
-        found     = 1;
-      end 
-      if(strcmp(dataSeries{settings.idxType},'Sell'))
-        keyPhrase = 'Zu Ihren Gunsten vor Steuern';
-        feeSign   = -1;
-        found     =  1;
-      end 
-      if(found==1)      
         n    = getLineNumberThatContainsKeyword(fileContents,keyPhrase);
         idxA = strfind(fileContents{n},keyPhrase);
         n=n+1;
@@ -164,66 +234,92 @@ for i=1:1:length(settings.labels)
         while( strcmp(fileContents{n}(idxC),' ')==0)
           idxC=idxC-1;
         endwhile
-        totalStr = strtrim(fileContents{n}(idxC:end));
-        totalStr = strrep(totalStr,'-','');
-        totalStr = strrep(totalStr,'.','');        
-        totalStr = strrep(totalStr,',','.');
-        mktVal   = str2double(dataSeries{settings.idxMarketValue});
+        priceStr = strtrim(fileContents{n}(idxC:end));
+        priceStr = strrep(priceStr,'-','');
+        priceStr = formatPrice(priceStr);        
+      
+      endif
+      dataSeries{i}=priceStr;
+      
+    case 'Purchase Fees'
+      feeStr='';
+      if(isBuy==1)
+        keyPhrase = 'Zu Ihren Lasten vor Steuern';
+        totalStr = dataSeries{settings.idxPurchasePrice};
         totalVal = str2double(totalStr);
-        serviceFee=(totalVal-mktVal)*feeSign;
-        serviceFeeStr = sprintf('%1.2f',serviceFee);
-        dataSeries{i}=['-',serviceFeeStr];
-      endif
-      
+        mktValStr = dataSeries{settings.idxMarketValue};
+        mktVal = str2double(mktValStr);
+        fee=(totalVal-mktVal);
+        feeStr = sprintf('%1.2f',fee);
+      endif 
+   
+      dataSeries{i}=feeStr;
+          
+    case 'Sale Price'
 
+      priceStr='';
+      if(isSell==1)
+        priceStr = dataSeries{settings.idxMarketValue};
+      end  
+    
+      dataSeries{i}=priceStr;  
+  
+    case 'Sale Fees'
+
+      feeStr='';
       
-      assert(found==1,'Error: transaction type not yet identified');
-      
-    case 'Taxes'
-      
-      found=0;
-      if(strcmp(dataSeries{settings.idxType},'Buy'))
-        dataSeries{i}=sprintf('%1.2f',0.00);
-        found=1;
+      if(isSell==1)
+        idxA=0;      
+        keyPhrase = 'Zu Ihren Gunsten vor Steuern';
+        n    = getLineNumberThatContainsKeyword(fileContents,keyPhrase);
+        idxA = strfind(fileContents{n},keyPhrase);
+        n=n+1;
+        idxB = strfind(fileContents{n}(idxA:end),',');
+        idxC=idxA+idxB;
+        while( strcmp(fileContents{n}(idxC),' ')==0)
+          idxC=idxC-1;
+        endwhile
+        incomeAfterFeesStr = strtrim(fileContents{n}(idxC:end));
+        incomeAfterFeesStr = formatPrice(incomeAfterFeesStr);              
+        incomeAfterFees=str2double(incomeAfterFeesStr);
+        incomeBeforeFees = str2double(dataSeries{settings.idxSalePrice});
+        feeVal = incomeBeforeFees-incomeAfterFees;
+        feeStr = sprintf('%1.2f',feeVal);
       endif
-      if(strcmp(dataSeries{settings.idxType},'Sell'))
+      dataSeries{i}=feeStr;    
+      
+    case 'Sale Taxes'
+      
+      taxStr='';
+      
+      if(isSell==1)
         n    = getLineNumberThatContainsKeyword(fileContents,'abgeführte Steuern');
         n=n+2;
         taxStr = strtrim(fileContents{n});
-        taxStr = strrep(taxStr,'-','');        
-        taxStr = strrep(taxStr,'.','');
-        taxStr = strrep(taxStr,',','.');
+        taxStr = strrep(taxStr,'-','');  
+        taxStr = formatPrice(taxStr);     
         taxVal = str2double(taxStr);
-        if(taxVal > 0.01)
-          dataSeries{i}=['-',taxStr];        
-        else
+        if(taxVal < 0.01)
           dataSeries{i}='0.00';          
         end
-        found=1;
-      endif      
+      endif 
+      dataSeries{i}=taxStr;
 
-     assert(found==1,'Error: transaction type not yet identified');
-
-    case 'Income'
-      found=0;
-      if(strcmp(dataSeries{settings.idxType},'Buy'))
-        dataSeries{i}=sprintf('%1.2f',0.00);      
-        found=1;
-      endif
-      if(strcmp(dataSeries{settings.idxType},'Sell'))
+    case 'Net Income'
+      
+      netIncomeStr='';
+      
+      if(isSell==1)
         n    = getLineNumberThatContainsKeyword(fileContents,'Zu Ihren Gunsten nach Steuern:');
         idxA = strfind(fileContents{n},',');
         while( strcmp(fileContents{n}(idxA),' ')==0)
           idxA=idxA-1;
         endwhile
-        pftStr = strtrim(fileContents{n}(idxA:end));
-        pftStr = strrep(pftStr,'.','');
-        pftStr = strrep(pftStr,',','.');
-        dataSeries{i}=pftStr;              
-        found=1;
+        netIncomeStr = strtrim(fileContents{n}(idxA:end));
+        netIncomeStr = formatPrice(netIncomeStr);
       endif      
+      dataSeries{i}=netIncomeStr;              
 
-     assert(found==1,'Error: transaction type not yet identified');
      
      
     otherwise
