@@ -27,6 +27,8 @@ settings.labels={'Date',...
                  'Sale Taxes',...
                  'Net Income'};
                  
+settings.printWidth = [10,4,12,10,9,  3,7,5,7,  7,6,8,6,6,7];                 
+
 settings.abb={'Date',...
              'Type',...
              'ISIN',...
@@ -97,7 +99,8 @@ for i=1:1:length(emailTradeFiles)
     endif
   endif
 end
-fprintf('\n\n%i\tNumber of transactions\n',nTransactions);
+fprintf('----------------------------------------\n');
+fprintf('%i\tNumber of transactions\n',nTransactions);
 
 transactionRecord(nTransactions)=...
   struct('isin','','name','','date','','type','',...
@@ -108,6 +111,7 @@ transactionRecord(nTransactions)=...
 % Extract the transaction meta-data
 %%
 if(verbose==1)
+  fprintf('\n----------------------------------------\n');
   fprintf('Extracting transaction meta-data\n');
 end
 
@@ -131,14 +135,14 @@ for i=1:1:length(emailTradeFiles)
     idxB = length(emailTradeFiles(i).name);
     idxC = strfind(emailTradeFiles(i).folder,filesep);
     
-    fprintf('%i. %s\t%s\t(%i)\n',fileCount,...
+    fprintf('%i. %s\t%s\t(i=%i)\n',fileCount,...
                            emailTradeFiles(i).folder(idxC(end):end),...
                            emailTradeFiles(i).name(idxA:idxB),...
                            i);
 
     pdfFilePath = fullfile(emailTradeFiles(i).folder,emailTradeFiles(i).name);
 
-    if(fileCount==84)
+    if(fileCount==101)
       here=1;
     endif    
     idStr = sprintf('%i',nCount);
@@ -176,40 +180,14 @@ for i=1:1:length(emailTradeFiles)
   endif
 endfor
 
-for i=1:1:size(dataSet,1)    
-  if(i==1)
-    labelStr = '   .';
-    for j=1:1:length(settings.abb)
-      i0=1;
-      i1=min(length(settings.abb{j}),8);
-      entryStr =settings.abb{j}(i0:1:i1);
-      while length(entryStr)<8
-        entryStr=[' ',entryStr];
-      endwhile
-      entryStr = ['  ',entryStr];
-      labelStr = [labelStr,entryStr];
-    endfor
-    fprintf('%s\n',labelStr);
-  endif    
-  
-  nStr = sprintf('%i',i);
-  while(length(nStr)<3)      
-    nStr=[' ',nStr];
-  endwhile
-  dispStr= [nStr,'. '];
-  for j=1:1:length(settings.abb)
-    entryStr = dataSet{i,j};
-    if(length(entryStr)>8)
-      entryStr=entryStr(1:8);
-    endif
-    while length(entryStr)<8
-      entryStr=[' ',entryStr];
-    endwhile
-    entryStr = [' ',entryStr,' '];      
-    dispStr=[dispStr,entryStr];
-  endfor
-  fprintf('%s\n',dispStr);
-endfor
+success=printDataSetToScreen(dataSet,settings,verbose);
+
+isinSet = extractListOfUniqueISIN(dataSet,settings,verbose);
+
+groupSet = groupDataSetByISIN(dataSet,isinSet,settings,verbose);
+
+%analysisTables = analyseTransactions(dataSet,isinSet,settings,verbose);
+
 
 %%
 % Build a table with transactions grouped by ISIN-Currency and sorted by date

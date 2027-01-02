@@ -22,6 +22,7 @@ isMultiTransaction=0;
 
 isBuy=0;
 isSell=0;
+isForeign=0;
 
 for i=1:1:length(settings.labels)
   
@@ -80,11 +81,15 @@ for i=1:1:length(settings.labels)
       idxK   = strfind(fileContents{n},'Kurswert');
       idxEnd  = idxK+length('Kurswert')-1;
       
-      if(strcmp(fileContents{n+1}(idxK),'-')==0)
+      idxColon = strfind(fileContents{n}(idxK:end),':');
+      
+      if(strcmp(fileContents{n+1}(idxK),'-')==0 ...
+         && isempty(idxColon))
         isMultiTransaction=1;
       endif
-            
+      
       currStr='';      
+            
       if(isMultiTransaction==1)
         idxT = length(fileContents{n});
         while (strcmp(fileContents{n}(idxT),'-')==0)
@@ -107,25 +112,35 @@ for i=1:1:length(settings.labels)
         idxA = idxT;
         currStr = strtrim(fileContents{n}(idxA:1:idxB));
       
-      else       
+      endif 
+      if(isMultiTransaction==0)
         idxA = strfind(fileContents{n},':');
         idxSp = strfind(fileContents{n}(idxA:end),' ');        
         idxB = idxA+idxSp(2);
         idxA=idxA+1;
         
-        currStr = strtrim(fileContents{n}( idxA:1:idxB ) );
-      
+        currStr = strtrim(fileContents{n}( idxA:1:idxB ) );      
       endif      
     
-      dataSeries{i}=currStr;
 
+      if(strcmp(currStr,settings.currency)==0)
+        isForeign=1;
+        n = getLineNumberThatContainsKeyword(fileContents,'Umrechn. zum Dev.');
+        idxA= strfind(fileContents{n},':');
+        idxB= strfind(fileContents{n}(idxA:1:end),' ');
+        idxB = idxA+idxB(2);
+        idxA = idxA+1;
+        currStr = strtrim(fileContents{n}(idxA:idxB));
+      endif
+      
+      dataSeries{i}=currStr;
       
     case 'Market Value'
       
       n      = getLineNumberThatContainsKeyword(fileContents,'Kurswert');        
       idxKW  = strfind(fileContents{n},'Kurswert');
                       
-      if(isMultiTransaction==0)
+      if(isMultiTransaction==0 && isForeign==0)
         idxA   = strfind(fileContents{n},':');        
         idxB   = strfind(fileContents{n}(idxA:end),',');
         idxC   = idxB(1)+idxA;
@@ -142,7 +157,7 @@ for i=1:1:length(settings.labels)
         dataSeries{i}=mktVal;        
       endif 
       
-      if(isMultiTransaction==1)
+      if(isMultiTransaction==1 && isForeign==0)
         idxKW   = strfind(fileContents{n},'Kurswert');
         
         while (strcmp(fileContents{n}(idxKW),'-')==0)
@@ -161,12 +176,24 @@ for i=1:1:length(settings.labels)
               && idxC < length(fileContents{n}))
           idxC=idxC+1;
         endwhile
-        
+                
         mktValStr=fileContents{n}(idxB:idxC);
         mktValStr=formatPrice(mktValStr);
         dataSeries{i}=mktValStr;
       endif
 
+      if(isForeign==1)
+        n = getLineNumberThatContainsKeyword(fileContents,'Umrechn. zum Dev.');
+        idxA= strfind(fileContents{n},',');
+        idxA=idxA(end);
+        while strcmp(fileContents{n}(idxA),' ')==0
+          idxA=idxA-1;
+        endwhile
+        mktValStr = strtrim(fileContents{n}(idxA:end));
+        mktValStr = formatPrice(mktValStr);
+        dataSeries{i}=mktValStr;
+      endif
+      
     case 'Share Count'
       n       = getLineNumberThatContainsKeyword(fileContents,'Nennwert');        
       idxB    = strfind(fileContents{n},'Zum Kurs von');
